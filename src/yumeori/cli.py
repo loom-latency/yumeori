@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import random
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from yumeori.embeddings import ToyEmbedding
+from yumeori.ethics_control import EthicsControl
+from yumeori.indexes import NumpyLinearSearch
+from yumeori.memory_store import MemoryStore, MemoryStoreConfig
+from yumeori.models import SubstrateState
+from yumeori.observation_logger import JsonlObservationLogger
+from yumeori.runtime import RuntimeResult, YumeoriRuntime
+from yumeori.substrate_loop import SimpleSubstrateLoop
+
+app = typer.Typer(help="Yumeori runtime CLI")
+
+
+@app.callback()
+def main() -> None:
+    """Yumeori runtime CLI."""
+
+
+@app.command("run-once")
+def run_once(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="観察ログを書き込む directory。"),
+    ] = Path("observations"),
+    timestamp: Annotated[
+        str | None,
+        typer.Option("--timestamp", help="ISO 8601 timestamp。未指定なら現在時刻。"),
+    ] = None,
+) -> None:
+    now = _parse_timestamp(timestamp)
+    runtime = _build_runtime(log_dir=log_dir, now=now)
+    result = runtime.run_once(now)
+    typer.echo(f"{len(result.events)} events logged")
+    typer.echo(f"review_state={result.review_state}")
+
+
+@app.command("run")
+def run(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="観察ログを書き込む directory。"),
+    ] = Path("observations"),
+    ticks: Annotated[int, typer.Option("--ticks", min=1, help="実行する tick 数。")] = 1,
+    tick_seconds: Annotated[
+        float,
+        typer.Option("--tick-seconds", min=0.001, help="tick 間隔の秒数。"),
+    ] = 10.0,
+    timestamp: Annotated[
+        str | None,
+        typer.Option("--timestamp", help="ISO 8601 timestamp。未指定なら現在時刻。"),
+    ] = None,
+    seed_memory: Annotated[
+        str | None,
+        typer.Option("--seed-memory", help="起動時に memory_store へ入れる短い seed。"),
+    ] = None,
+    rng_seed: Annotated[
+        int | None,
+        typer.Option("--rng-seed", help="自発想起の再現用 seed。"),
+    ] = None,
+    spontaneous_rate: Annotated[
+        float,
+        typer.Option("--spontaneous-rate", min=0.0, max=1.0, help="自発想起の tick ごとの確率。"),
+    ] = 0.01,
+    real_time: Annotated[
+        bool,
+        typer.Option("--real-time/--simulated", help="tick 間隔を実時間で待つ。"),
+    ] = False,
+) -> None:
+    start = _parse_timestamp(timestamp)
+    runtime = _build_runtime(
+        log_dir=log_dir,
+        now=start,
+        seed_memory=seed_memory,
+        rng_seed=rng_seed,
+        spontaneous_rate=spontaneous_rate,
+    )
+    if real_time:
+        result = _run_real_time(runtime, ticks, tick_seconds)
+    else:
+        result = runtime.run_ticks(start=start, tick_count=ticks, tick_seconds=tick_seconds)
+
+    typer.echo(f"{ticks} ticks completed")
+    typer.echo(f"{len(result.events)} events logged")
+    typer.echo(f"review_state={result.review_state}")
+
+
+def _build_runtime(
+    log_dir: Path,
+    now: datetime,
+    seed_memory: str | None = None,
+    rng_seed: int | None = None,
+    spontaneous_rate: float = 0.01,
+) -> YumeoriRuntime:
+    embedding = ToyEmbedding()
+    index = NumpyLinearSearch(embedding.dim)
+    rng = random.Random(rng_seed) if rng_seed is not None else None
+    memory_store = MemoryStore(
+        embedding=embedding,
+        index=index,
+        config=MemoryStoreConfig(spontaneous_rate=spontaneous_rate),
+        rng=rng,
+    )
+    if seed_memory is not None and seed_memory.strip():
+        memory_store.write(seed_memory.strip(), _seed_state(), now)
+    return YumeoriRuntime(
+        substrate_loop=SimpleSubstrateLoop(memory_store),
+        logger=JsonlObservationLogger(log_dir),
+        ethics_control=EthicsControl(),
+    )
+
+
+def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:
+    latest = runtime.run_once(datetime.now(UTC))
+    for _tick_index in range(1, ticks):
+        time.sleep(tick_seconds)
+        latest = runtime.run_once(datetime.now(UTC))
+    return latest
+
+
+def _seed_state() -> SubstrateState:
+    return SubstrateState(
+        maintenance_pressure=0.0,
+        recovery_need=0.0,
+        valence_proxy=0.0,
+        arousal_proxy=0.2,
+        instability_index=0.0,
+    )
+
+
+def _parse_timestamp(value: str | None) -> datetime:
+    if value is None:
+        return datetime.now(UTC)
+    normalized = value.replace("Z", "+00:00")
+    parsed = datetime.fromisoformat(normalized)
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed

@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from pathlib import Path
+from uuid import uuid4
+
+from typer.testing import CliRunner
+
+from yumeori.cli import app
+
+
+def test_run_onceはtick_eventをlogに書く() -> None:
+    log_dir = Path("test-output") / f"cli-run-once-{uuid4().hex}"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "run-once",
+            "--log-dir",
+            str(log_dir),
+            "--timestamp",
+            "2026-01-01T00:00:00Z",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "1 events logged" in result.stdout
+    assert (log_dir / "2026-01.jsonl").exists()
+
+
+def test_runは指定tick数をlogに書く() -> None:
+    log_dir = Path("test-output") / f"cli-run-{uuid4().hex}"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--log-dir",
+            str(log_dir),
+            "--ticks",
+            "3",
+            "--tick-seconds",
+            "10",
+            "--timestamp",
+            "2026-01-01T00:00:00Z",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "3 ticks completed" in result.stdout
+    assert "3 events logged" in result.stdout
+
+
+def test_runはseed_memoryからspontaneous_recallをlogに書く() -> None:
+    log_dir = Path("test-output") / f"cli-spontaneous-{uuid4().hex}"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--log-dir",
+            str(log_dir),
+            "--ticks",
+            "1",
+            "--timestamp",
+            "2026-01-01T00:00:00Z",
+            "--seed-memory",
+            "pressure low recovery low valence positive",
+            "--spontaneous-rate",
+            "1",
+            "--rng-seed",
+            "7",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert '"kind":"spontaneous_recall"' in (log_dir / "2026-01.jsonl").read_text(encoding="utf-8")

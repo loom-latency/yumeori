@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "yumeori"
+version = "0.1.0"
+description = "A personal research apparatus for long-running observation of a five-condition consciousness hypothesis."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "loom-latency" }]
+dependencies = [
+    "duckdb>=1.4.4",
+    "numpy>=2.0",
+    "pydantic>=2.13",
+    "typer>=0.21.1",
+]
+
+[project.optional-dependencies]
+heavy = [
+    "faiss-cpu>=1.13",
+    "networkx",
+    "scipy",
+    "sentence-transformers>=5",
+]
+llm = [
+    "ollama",
+]
+dev = [
+    "pyright",
+    "pytest",
+    "ruff",
+]
+
+[project.scripts]
+yumeori = "yumeori.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/yumeori"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+reportMissingTypeStubs = "none"
+venvPath = "."
+venv = ".venv"
+extraPaths = ["src"]

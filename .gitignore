@@ -1,0 +1,17 @@
+.venv/
+.tmp/
+.uv-cache/
+.uv-python/
+__pycache__/
+.pytest_cache/
+.pytest-tmp/
+pytest-cache-files-*/
+test-output/
+.ruff_cache/
+.pyright/
+dist/
+build/
+*.egg-info/
+observations/
+*.duckdb
+*.duckdb.wal
