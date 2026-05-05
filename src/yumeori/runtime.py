@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Protocol
 
 from yumeori.ethics_control import EthicsControl
 from yumeori.events import make_event
@@ -16,19 +17,36 @@ class RuntimeResult:
     review_state: RunState
 
 
+class EventObserver(Protocol):
+    def observe(self, events: list[Event], now: datetime) -> list[Event]: ...
+
+
+class EventProcessor(Protocol):
+    def process(self, events: list[Event], now: datetime) -> list[Event]: ...
+
+
 class YumeoriRuntime:
     def __init__(
         self,
         substrate_loop: SimpleSubstrateLoop,
         logger: JsonlObservationLogger,
         ethics_control: EthicsControl,
+        recursion_layer: EventProcessor | None = None,
+        structure_observer: EventObserver | None = None,
     ) -> None:
         self._substrate_loop = substrate_loop
         self._logger = logger
         self._ethics_control = ethics_control
+        self._recursion_layer = recursion_layer
+        self._structure_observer = structure_observer
 
     def run_once(self, now: datetime) -> RuntimeResult:
         events = self._substrate_loop.tick(now)
+        if self._recursion_layer is not None:
+            events.extend(self._recursion_layer.process(events, now))
+        if self._structure_observer is not None:
+            events.extend(self._structure_observer.observe(events, now))
+
         appended: list[Event] = []
         for event in events:
             self._logger.append(event)

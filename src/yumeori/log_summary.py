@@ -15,6 +15,8 @@ class LogSummary:
     tick_events: int
     spontaneous_recall_events: int
     memory_decay_events: int
+    recursion_step_events: int
+    structure_observation_events: int
     review_state_change_events: int
     first_timestamp: datetime | None
     last_timestamp: datetime | None
@@ -30,6 +32,8 @@ def summarize_events(events: Iterable[Event]) -> LogSummary:
     tick_events = 0
     spontaneous_recall_events = 0
     memory_decay_events = 0
+    recursion_step_events = 0
+    structure_observation_events = 0
     review_state_change_events = 0
     first_timestamp: datetime | None = None
     last_timestamp: datetime | None = None
@@ -42,6 +46,10 @@ def summarize_events(events: Iterable[Event]) -> LogSummary:
             spontaneous_recall_events += 1
         elif event.kind == "memory_decay":
             memory_decay_events += 1
+        elif event.kind == "recursion_step":
+            recursion_step_events += 1
+        elif event.kind == "structure_observation":
+            structure_observation_events += 1
         elif event.kind == "review_state_change":
             review_state_change_events += 1
 
@@ -55,6 +63,8 @@ def summarize_events(events: Iterable[Event]) -> LogSummary:
         tick_events=tick_events,
         spontaneous_recall_events=spontaneous_recall_events,
         memory_decay_events=memory_decay_events,
+        recursion_step_events=recursion_step_events,
+        structure_observation_events=structure_observation_events,
         review_state_change_events=review_state_change_events,
         first_timestamp=first_timestamp,
         last_timestamp=last_timestamp,

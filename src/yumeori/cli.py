@@ -15,7 +15,9 @@ from yumeori.log_summary import summarize_log
 from yumeori.memory_store import MemoryStore, MemoryStoreConfig
 from yumeori.models import SubstrateState
 from yumeori.observation_logger import JsonlObservationLogger
+from yumeori.recursion_layer import RecursionLayer
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
+from yumeori.structure_observer import StructureObserver, StructureObserverConfig
 from yumeori.substrate_loop import SimpleSubstrateLoop
 
 app = typer.Typer(help="Yumeori runtime CLI")
@@ -75,6 +77,21 @@ def run(
         bool,
         typer.Option("--real-time/--simulated", help="tick 間隔を実時間で待つ。"),
     ] = False,
+    recursion_layer: Annotated[
+        bool,
+        typer.Option("--recursion-layer/--no-recursion-layer", help="recursion_layer を動かす。"),
+    ] = False,
+    structure_observer: Annotated[
+        bool,
+        typer.Option(
+            "--structure-observer/--no-structure-observer",
+            help="structure_observer を動かす。",
+        ),
+    ] = False,
+    structure_subsample: Annotated[
+        int,
+        typer.Option("--structure-subsample", min=1, help="structure_observer の間引き率。"),
+    ] = 100,
 ) -> None:
     start = _parse_timestamp(timestamp)
     runtime = _build_runtime(
@@ -83,6 +100,9 @@ def run(
         seed_memory=seed_memory,
         rng_seed=rng_seed,
         spontaneous_rate=spontaneous_rate,
+        enable_recursion_layer=recursion_layer,
+        enable_structure_observer=structure_observer,
+        structure_subsample=structure_subsample,
     )
     if real_time:
         result = _run_real_time(runtime, ticks, tick_seconds)
@@ -106,6 +126,8 @@ def summarize(
     typer.echo(f"ticks={summary.tick_events}")
     typer.echo(f"memory_decay={summary.memory_decay_events}")
     typer.echo(f"spontaneous_recall={summary.spontaneous_recall_events}")
+    typer.echo(f"recursion_step={summary.recursion_step_events}")
+    typer.echo(f"structure_observation={summary.structure_observation_events}")
     typer.echo(f"review_state_change={summary.review_state_change_events}")
     typer.echo(f"first_timestamp={_format_timestamp(summary.first_timestamp)}")
     typer.echo(f"last_timestamp={_format_timestamp(summary.last_timestamp)}")
@@ -117,6 +139,9 @@ def _build_runtime(
     seed_memory: str | None = None,
     rng_seed: int | None = None,
     spontaneous_rate: float = 0.01,
+    enable_recursion_layer: bool = False,
+    enable_structure_observer: bool = False,
+    structure_subsample: int = 100,
 ) -> YumeoriRuntime:
     embedding = ToyEmbedding()
     index = NumpyLinearSearch(embedding.dim)
@@ -133,6 +158,12 @@ def _build_runtime(
         substrate_loop=SimpleSubstrateLoop(memory_store),
         logger=JsonlObservationLogger(log_dir),
         ethics_control=EthicsControl(),
+        recursion_layer=RecursionLayer() if enable_recursion_layer else None,
+        structure_observer=(
+            StructureObserver(StructureObserverConfig(subsample_rate=structure_subsample))
+            if enable_structure_observer
+            else None
+        ),
     )
 
 

@@ -154,3 +154,5 @@ def test_summarizeはlogの主要件数を表示する() -> None:
     assert "events_total=2" in result.stdout
     assert "ticks=1" in result.stdout
     assert "spontaneous_recall=1" in result.stdout
+    assert "recursion_step=0" in result.stdout
+    assert "structure_observation=0" in result.stdout
