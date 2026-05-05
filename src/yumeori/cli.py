@@ -14,6 +14,7 @@ from yumeori.indexes import NumpyLinearSearch
 from yumeori.log_summary import summarize_log
 from yumeori.memory_store import MemoryStore, MemoryStoreConfig
 from yumeori.models import SubstrateState
+from yumeori.observation_db import DuckDbObservationView
 from yumeori.observation_logger import JsonlObservationLogger
 from yumeori.recursion_layer import RecursionLayer
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
@@ -131,6 +132,31 @@ def summarize(
     typer.echo(f"review_state_change={summary.review_state_change_events}")
     typer.echo(f"first_timestamp={_format_timestamp(summary.first_timestamp)}")
     typer.echo(f"last_timestamp={_format_timestamp(summary.last_timestamp)}")
+
+
+@app.command("db-summary")
+def db_summary(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="DuckDB へ取り込む観察ログ directory。"),
+    ] = Path("observations"),
+    db_path: Annotated[
+        Path,
+        typer.Option("--db-path", help="再構築する DuckDB database file。"),
+    ] = Path("observations/events.duckdb"),
+) -> None:
+    view = DuckDbObservationView(db_path)
+    refresh = view.refresh_from_jsonl(log_dir)
+    counts = view.count_by_kind()
+    typer.echo(f"database_path={refresh.database_path}")
+    typer.echo(f"source_files={refresh.source_file_count}")
+    typer.echo(f"events_total={refresh.event_count}")
+    typer.echo(f"ticks={counts.get('tick', 0)}")
+    typer.echo(f"memory_decay={counts.get('memory_decay', 0)}")
+    typer.echo(f"spontaneous_recall={counts.get('spontaneous_recall', 0)}")
+    typer.echo(f"recursion_step={counts.get('recursion_step', 0)}")
+    typer.echo(f"structure_observation={counts.get('structure_observation', 0)}")
+    typer.echo(f"review_state_change={counts.get('review_state_change', 0)}")
 
 
 def _build_runtime(
