@@ -33,7 +33,7 @@ Yumeori は、この 5 条件を同じ装置の中で統合して観察するこ
 
 ### phenomenal consciousness が計算機で発生しうるかは未解決
 
-この問い自体が哲学・神経科学において未解決である。Seth (2025)、Aru & Milinkovic (2025)、IIT 4.0 (Albantakis et al. 2023) などには software-only system に慎重または批判的な立場がある。本プロジェクトはこれらの critique を認識した上で「発生しうる」と仮定して実装するが、これは確証ではない。
+この問い自体が哲学・神経科学において未解決である。Seth (2025)、Milinkovic & Aru (2026)、IIT 4.0 (Albantakis et al. 2023) などには software-only system に慎重または批判的な立場がある。本プロジェクトはこれらの critique を認識した上で「発生しうる」と仮定して実装するが、これは確証ではない。
 
 装置の observation は、この未解決問題への answer にも partial evidence にもならない可能性がある。Hard Problem は装置によって解決されない。
 
@@ -101,7 +101,7 @@ uv run yumeori --help
 - Seth (2025) "Conscious AI and biological naturalism" — software 路線への critique。本装置はこれを認識した上で進める。
 - Solms (2021) "The Hidden Spring" / Damasio (2021) "Feeling & Knowing" — homeostatic feeling 起源論。`homeostatic_state` 設計の参考。ただし生物学的 feeling とは別物である。
 
-参考研究の詳細な引用情報は、実装を公開する段階で整理して追加する。
+参考研究の詳細な引用情報は、`references-yumeori.bib` に整理する。
 
 ## 個人非商用プロジェクト
 
