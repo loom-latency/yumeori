@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -70,6 +72,32 @@ def test_run_real_timeは累計event数を表示する() -> None:
     assert result.exit_code == 0
     assert "3 ticks completed" in result.stdout
     assert "3 events logged" in result.stdout
+
+
+def test_python_m_yumeoriでCLIを起動できる() -> None:
+    log_dir = Path("test-output") / f"python-module-{uuid4().hex}"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "yumeori",
+            "run",
+            "--log-dir",
+            str(log_dir),
+            "--ticks",
+            "1",
+            "--tick-seconds",
+            "0.001",
+            "--real-time",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0
+    assert "1 ticks completed" in result.stdout
+    assert (log_dir / "2026-05.jsonl").exists()
 
 
 def test_runはseed_memoryからspontaneous_recallをlogに書く() -> None:

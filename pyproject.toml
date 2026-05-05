@@ -55,5 +55,5 @@ include = ["src", "tests"]
 typeCheckingMode = "strict"
 reportMissingTypeStubs = "none"
 venvPath = "."
-venv = ".venv"
+venv = ".venv-runtime"
 extraPaths = ["src"]
