@@ -40,10 +40,15 @@ Yumeori は、以下の 5 条件を同じ装置の中で統合して観察する
 |---|---|
 | tick interval | 10 seconds |
 | memory decay time constant | 30 days |
+| decay floor | 0.05 |
 | spontaneous recall rate | 1 per 100 ticks |
+| spontaneous recall weights | state similarity 0.4 / random 0.2 / valence proxy 0.2 / recency 0.2 |
 | structure observer sampling | 1 per 100 ticks |
 | maximum recursion depth | 2 |
+| thin mode pressure threshold | 0.7 |
+| quiet mode recovery threshold | 0.2 |
 | review threshold | 5 markers |
+| toy embedding dimension | 128 |
 
 これらは初期値であり、観察記録を見ながら調整する。
 
