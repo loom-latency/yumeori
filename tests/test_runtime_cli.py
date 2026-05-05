@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 from typer.testing import CliRunner
 
 from yumeori.cli import app
+from yumeori.events import make_event
+from yumeori.observation_logger import JsonlObservationLogger
 
 
 def test_run_onceはtick_eventをlogに書く() -> None:
@@ -124,3 +127,30 @@ def test_runはseed_memoryからspontaneous_recallをlogに書く() -> None:
 
     assert result.exit_code == 0
     assert '"kind":"spontaneous_recall"' in (log_dir / "2026-01.jsonl").read_text(encoding="utf-8")
+
+
+def test_summarizeはlogの主要件数を表示する() -> None:
+    log_dir = Path("test-output") / f"cli-summary-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, 0, 0, 10, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(app, ["summarize", "--log-dir", str(log_dir)])
+
+    assert result.exit_code == 0
+    assert "events_total=2" in result.stdout
+    assert "ticks=1" in result.stdout
+    assert "spontaneous_recall=1" in result.stdout

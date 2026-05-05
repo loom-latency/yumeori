@@ -11,6 +11,7 @@ import typer
 from yumeori.embeddings import ToyEmbedding
 from yumeori.ethics_control import EthicsControl
 from yumeori.indexes import NumpyLinearSearch
+from yumeori.log_summary import summarize_log
 from yumeori.memory_store import MemoryStore, MemoryStoreConfig
 from yumeori.models import SubstrateState
 from yumeori.observation_logger import JsonlObservationLogger
@@ -93,6 +94,23 @@ def run(
     typer.echo(f"review_state={result.review_state}")
 
 
+@app.command("summarize")
+def summarize(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="集計する観察ログ directory。"),
+    ] = Path("observations"),
+) -> None:
+    summary = summarize_log(log_dir)
+    typer.echo(f"events_total={summary.total_events}")
+    typer.echo(f"ticks={summary.tick_events}")
+    typer.echo(f"memory_decay={summary.memory_decay_events}")
+    typer.echo(f"spontaneous_recall={summary.spontaneous_recall_events}")
+    typer.echo(f"review_state_change={summary.review_state_change_events}")
+    typer.echo(f"first_timestamp={_format_timestamp(summary.first_timestamp)}")
+    typer.echo(f"last_timestamp={_format_timestamp(summary.last_timestamp)}")
+
+
 def _build_runtime(
     log_dir: Path,
     now: datetime,
@@ -146,3 +164,9 @@ def _parse_timestamp(value: str | None) -> datetime:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return parsed.replace(tzinfo=UTC)
     return parsed
+
+
+def _format_timestamp(value: datetime | None) -> str:
+    if value is None:
+        return ""
+    return value.isoformat()

@@ -1,5 +1,6 @@
 .venv/
 .venv-runtime/
+.venv-verify/
 .tmp/
 .uv-cache/
 .uv-python/
