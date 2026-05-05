@@ -50,6 +50,28 @@ def test_runは指定tick数をlogに書く() -> None:
     assert "3 events logged" in result.stdout
 
 
+def test_run_real_timeは累計event数を表示する() -> None:
+    log_dir = Path("test-output") / f"cli-real-time-{uuid4().hex}"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--log-dir",
+            str(log_dir),
+            "--ticks",
+            "3",
+            "--tick-seconds",
+            "0.001",
+            "--real-time",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "3 ticks completed" in result.stdout
+    assert "3 events logged" in result.stdout
+
+
 def test_runはseed_memoryからspontaneous_recallをlogに書く() -> None:
     log_dir = Path("test-output") / f"cli-spontaneous-{uuid4().hex}"
     runner = CliRunner()

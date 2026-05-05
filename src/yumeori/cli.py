@@ -120,10 +120,12 @@ def _build_runtime(
 
 def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:
     latest = runtime.run_once(datetime.now(UTC))
+    events = list(latest.events)
     for _tick_index in range(1, ticks):
         time.sleep(tick_seconds)
         latest = runtime.run_once(datetime.now(UTC))
-    return latest
+        events.extend(latest.events)
+    return RuntimeResult(events=events, review_state=latest.review_state)
 
 
 def _seed_state() -> SubstrateState:
