@@ -148,11 +148,31 @@ def validate_run_command(
             help="自発想起が1件以上あることを要求する。",
         ),
     ] = True,
+    stderr_path: Annotated[
+        Path | None,
+        typer.Option("--stderr-path", help="stderr log file。指定時は空であることを検証する。"),
+    ] = None,
+    exit_code_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--exit-code-path", help="exit code file。存在する場合は 0 であることを検証する。"
+        ),
+    ] = None,
+    require_exit_code: Annotated[
+        bool,
+        typer.Option(
+            "--require-exit-code/--allow-missing-exit-code",
+            help="exit code file の存在を要求する。",
+        ),
+    ] = False,
 ) -> None:
     result = validate_run(
         log_dir=log_dir,
         expected_ticks=expected_ticks,
         require_spontaneous_recall=require_spontaneous_recall,
+        stderr_path=stderr_path,
+        exit_code_path=exit_code_path,
+        require_exit_code=require_exit_code,
     )
     typer.echo(f"ok={_format_bool(result.ok)}")
     typer.echo(f"ticks={result.summary.tick_events}")
@@ -160,6 +180,14 @@ def validate_run_command(
     typer.echo(f"ticks_ok={_format_bool(result.ticks_ok)}")
     typer.echo(f"spontaneous_recall={result.summary.spontaneous_recall_events}")
     typer.echo(f"spontaneous_recall_ok={_format_bool(result.spontaneous_recall_ok)}")
+    typer.echo(f"stderr_checked={_format_bool(result.stderr_checked)}")
+    typer.echo(f"stderr_exists={_format_bool(result.stderr_exists)}")
+    typer.echo(f"stderr_bytes={result.stderr_bytes}")
+    typer.echo(f"stderr_ok={_format_bool(result.stderr_ok)}")
+    typer.echo(f"exit_code_checked={_format_bool(result.exit_code_checked)}")
+    typer.echo(f"exit_code_exists={_format_bool(result.exit_code_exists)}")
+    typer.echo(f"exit_code={_format_optional_int(result.exit_code)}")
+    typer.echo(f"exit_code_ok={_format_bool(result.exit_code_ok)}")
     typer.echo(f"first_timestamp={_format_timestamp(result.summary.first_timestamp)}")
     typer.echo(f"last_timestamp={_format_timestamp(result.summary.last_timestamp)}")
     if not result.ok:
@@ -319,3 +347,9 @@ def _format_timestamp(value: datetime | None) -> str:
 
 def _format_bool(value: bool) -> str:
     return "true" if value else "false"
+
+
+def _format_optional_int(value: int | None) -> str:
+    if value is None:
+        return ""
+    return str(value)

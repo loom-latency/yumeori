@@ -90,6 +90,96 @@ def test_validate_runコマンドは条件を満たすlogで成功する() -> No
     assert "spontaneous_recall_ok=true" in result.stdout
 
 
+def test_validate_runコマンドはstderrとexit_codeも検証する() -> None:
+    root_dir = Path("test-output") / f"validate-run-artifacts-{uuid4().hex}"
+    log_dir = root_dir / "logs"
+    stderr_path = root_dir / "stderr.log"
+    exit_code_path = root_dir / "exit-code.txt"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    root_dir.mkdir(parents=True, exist_ok=True)
+    stderr_path.write_text("", encoding="utf-8")
+    exit_code_path.write_text("0", encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--stderr-path",
+            str(stderr_path),
+            "--exit-code-path",
+            str(exit_code_path),
+            "--require-exit-code",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "stderr_checked=true" in result.stdout
+    assert "stderr_ok=true" in result.stdout
+    assert "exit_code_exists=true" in result.stdout
+    assert "exit_code=0" in result.stdout
+    assert "exit_code_ok=true" in result.stdout
+
+
+def test_validate_runコマンドはstderr出力があると失敗する() -> None:
+    root_dir = Path("test-output") / f"validate-run-stderr-{uuid4().hex}"
+    log_dir = root_dir / "logs"
+    stderr_path = root_dir / "stderr.log"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    root_dir.mkdir(parents=True, exist_ok=True)
+    stderr_path.write_text("error", encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--stderr-path",
+            str(stderr_path),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "ok=false" in result.stdout
+    assert "stderr_ok=false" in result.stdout
+
+
 def test_validate_runコマンドは条件未達で失敗する() -> None:
     log_dir = Path("test-output") / f"validate-run-ng-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)
