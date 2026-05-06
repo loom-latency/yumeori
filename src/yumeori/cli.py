@@ -11,6 +11,7 @@ from yumeori.ablation import compare_ablation_results, run_ablation_suite
 from yumeori.log_summary import summarize_log
 from yumeori.observation_db import DuckDbObservationView
 from yumeori.recursion_probe import run_recursion_probe
+from yumeori.run_validation import validate_run
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
 from yumeori.runtime_factory import RuntimeFactoryConfig, build_runtime
 from yumeori.structure_probe import run_structure_probe
@@ -128,6 +129,41 @@ def summarize(
     typer.echo(f"review_state_change={summary.review_state_change_events}")
     typer.echo(f"first_timestamp={_format_timestamp(summary.first_timestamp)}")
     typer.echo(f"last_timestamp={_format_timestamp(summary.last_timestamp)}")
+
+
+@app.command("validate-run")
+def validate_run_command(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="検証する観察ログ directory。"),
+    ] = Path("observations"),
+    expected_ticks: Annotated[
+        int,
+        typer.Option("--expected-ticks", min=1, help="必要な tick 数。"),
+    ] = 8640,
+    require_spontaneous_recall: Annotated[
+        bool,
+        typer.Option(
+            "--require-spontaneous-recall/--allow-zero-spontaneous-recall",
+            help="自発想起が1件以上あることを要求する。",
+        ),
+    ] = True,
+) -> None:
+    result = validate_run(
+        log_dir=log_dir,
+        expected_ticks=expected_ticks,
+        require_spontaneous_recall=require_spontaneous_recall,
+    )
+    typer.echo(f"ok={_format_bool(result.ok)}")
+    typer.echo(f"ticks={result.summary.tick_events}")
+    typer.echo(f"expected_ticks={result.expected_ticks}")
+    typer.echo(f"ticks_ok={_format_bool(result.ticks_ok)}")
+    typer.echo(f"spontaneous_recall={result.summary.spontaneous_recall_events}")
+    typer.echo(f"spontaneous_recall_ok={_format_bool(result.spontaneous_recall_ok)}")
+    typer.echo(f"first_timestamp={_format_timestamp(result.summary.first_timestamp)}")
+    typer.echo(f"last_timestamp={_format_timestamp(result.summary.last_timestamp)}")
+    if not result.ok:
+        raise typer.Exit(code=1)
 
 
 @app.command("db-summary")
@@ -279,3 +315,7 @@ def _format_timestamp(value: datetime | None) -> str:
     if value is None:
         return ""
     return value.isoformat()
+
+
+def _format_bool(value: bool) -> str:
+    return "true" if value else "false"
