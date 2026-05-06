@@ -10,7 +10,11 @@ from yumeori.cli import app
 from yumeori.events import make_event
 from yumeori.log_summary import summarize_events
 from yumeori.observation_logger import JsonlObservationLogger
-from yumeori.run_validation import get_run_validation_profile, validate_summary
+from yumeori.run_validation import (
+    get_run_validation_profile,
+    validate_phase1_24h_suite,
+    validate_summary,
+)
 
 
 def test_validate_summaryはtick数と自発想起を満たすとokになる() -> None:
@@ -794,6 +798,57 @@ def test_validate_profileコマンドはphase1c_preflight欠落で失敗する()
     assert "preflight_ok=false" in result.stdout
 
 
+def test_validate_phase1_24h_suiteはphaseごとのprofileを固定する() -> None:
+    root_dir = Path("test-output") / f"validate-phase1-suite-{uuid4().hex}"
+    phase1a_log_dir = root_dir / "phase1a"
+    phase1b_log_dir = root_dir / "phase1b"
+    phase1c_log_dir = root_dir / "phase1c"
+    for log_dir in (phase1a_log_dir, phase1b_log_dir, phase1c_log_dir):
+        _write_minimal_validation_log(log_dir)
+
+    suite = validate_phase1_24h_suite(
+        phase1a_log_dir=phase1a_log_dir,
+        phase1b_log_dir=phase1b_log_dir,
+        phase1c_log_dir=phase1c_log_dir,
+    )
+
+    assert suite.ok is False
+    assert tuple((item.phase, item.profile_name) for item in suite.items) == (
+        ("1a", "phase1a-24h"),
+        ("1b", "phase1b-24h"),
+        ("1c", "phase1c-24h"),
+    )
+
+
+def test_validate_phase1_24hコマンドは全phaseの概要を表示する() -> None:
+    root_dir = Path("test-output") / f"validate-phase1-command-{uuid4().hex}"
+    phase1a_log_dir = root_dir / "phase1a"
+    phase1b_log_dir = root_dir / "phase1b"
+    phase1c_log_dir = root_dir / "phase1c"
+    for log_dir in (phase1a_log_dir, phase1b_log_dir, phase1c_log_dir):
+        _write_minimal_validation_log(log_dir)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-phase1-24h",
+            "--phase1a-log-dir",
+            str(phase1a_log_dir),
+            "--phase1b-log-dir",
+            str(phase1b_log_dir),
+            "--phase1c-log-dir",
+            str(phase1c_log_dir),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "phase=1a profile=phase1a-24h" in result.stdout
+    assert "phase=1b profile=phase1b-24h" in result.stdout
+    assert "phase=1c profile=phase1c-24h" in result.stdout
+    assert "all_ok=false" in result.stdout
+
+
 def test_validate_runコマンドはpreflight_model不一致で失敗する() -> None:
     log_dir = Path("test-output") / f"validate-run-preflight-model-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)
@@ -1174,3 +1229,21 @@ def test_validate_runコマンドは条件未達で失敗する() -> None:
     assert "ok=false" in result.stdout
     assert "ticks_ok=false" in result.stdout
     assert "spontaneous_recall_ok=false" in result.stdout
+
+
+def _write_minimal_validation_log(log_dir: Path) -> None:
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )

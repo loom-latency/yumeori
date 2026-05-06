@@ -171,6 +171,23 @@ class RunValidationResult:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class RunProfileSuiteItem:
+    phase: str
+    profile_name: str
+    log_dir: Path
+    result: RunValidationResult
+
+
+@dataclass(frozen=True, slots=True)
+class RunProfileSuiteResult:
+    items: tuple[RunProfileSuiteItem, ...]
+
+    @property
+    def ok(self) -> bool:
+        return all(item.result.ok for item in self.items)
+
+
 REAL_TIME_24H_MIN_ELAPSED_SECONDS = 86_300.0
 REAL_TIME_24H_STDOUT_SUBSTRINGS = (
     "8640 ticks completed",
@@ -272,6 +289,29 @@ def validate_profile(
         require_preflight=resolved_require_preflight,
         expected_preflight_model=profile.expected_preflight_model,
     )
+
+
+def validate_phase1_24h_suite(
+    *,
+    phase1a_log_dir: Path | str,
+    phase1b_log_dir: Path | str,
+    phase1c_log_dir: Path | str,
+) -> RunProfileSuiteResult:
+    suite_specs = (
+        ("1a", "phase1a-24h", Path(phase1a_log_dir)),
+        ("1b", "phase1b-24h", Path(phase1b_log_dir)),
+        ("1c", "phase1c-24h", Path(phase1c_log_dir)),
+    )
+    items = tuple(
+        RunProfileSuiteItem(
+            phase=phase,
+            profile_name=profile_name,
+            log_dir=log_dir,
+            result=validate_profile(log_dir=log_dir, profile_name=profile_name),
+        )
+        for phase, profile_name, log_dir in suite_specs
+    )
+    return RunProfileSuiteResult(items=items)
 
 
 def validate_run(

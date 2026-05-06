@@ -13,7 +13,13 @@ from yumeori.observation_db import DuckDbObservationView
 from yumeori.ollama_preflight import check_ollama_preflight
 from yumeori.recursion_probe import run_recursion_probe
 from yumeori.report_probe import run_report_probe
-from yumeori.run_validation import RunValidationResult, validate_profile, validate_run
+from yumeori.run_validation import (
+    RunProfileSuiteItem,
+    RunValidationResult,
+    validate_phase1_24h_suite,
+    validate_profile,
+    validate_run,
+)
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
 from yumeori.runtime_factory import (
     DEFAULT_OLLAMA_REPORT_MODEL,
@@ -403,6 +409,33 @@ def validate_profile_command(
         raise typer.Exit(code=1)
 
 
+@app.command("validate-phase1-24h")
+def validate_phase1_24h_command(
+    phase1a_log_dir: Annotated[
+        Path,
+        typer.Option("--phase1a-log-dir", help="Phase 1a の 24h 観察ログ directory。"),
+    ],
+    phase1b_log_dir: Annotated[
+        Path,
+        typer.Option("--phase1b-log-dir", help="Phase 1b の 24h 観察ログ directory。"),
+    ],
+    phase1c_log_dir: Annotated[
+        Path,
+        typer.Option("--phase1c-log-dir", help="Phase 1c の 24h 観察ログ directory。"),
+    ],
+) -> None:
+    suite = validate_phase1_24h_suite(
+        phase1a_log_dir=phase1a_log_dir,
+        phase1b_log_dir=phase1b_log_dir,
+        phase1c_log_dir=phase1c_log_dir,
+    )
+    for item in suite.items:
+        _echo_phase1_suite_item(item)
+    typer.echo(f"all_ok={_format_bool(suite.ok)}")
+    if not suite.ok:
+        raise typer.Exit(code=1)
+
+
 @app.command("db-summary")
 def db_summary(
     log_dir: Annotated[
@@ -706,6 +739,28 @@ def _echo_preflight_validation(result: RunValidationResult) -> None:
     typer.echo(f"preflight_model={result.preflight.model or ''}")
     typer.echo(f"preflight_model_ok={_format_bool(result.preflight.model_ok)}")
     typer.echo(f"preflight_ok={_format_bool(result.preflight.ok)}")
+
+
+def _echo_phase1_suite_item(item: RunProfileSuiteItem) -> None:
+    result = item.result
+    typer.echo(
+        f"phase={item.phase} "
+        f"profile={item.profile_name} "
+        f"ok={_format_bool(result.ok)} "
+        f"ticks={result.summary.tick_events} "
+        f"expected_ticks={result.expected_ticks} "
+        f"ticks_ok={_format_bool(result.ticks_ok)} "
+        f"elapsed_ok={_format_bool(result.elapsed.ok)} "
+        f"spontaneous_recall={result.summary.spontaneous_recall_events} "
+        f"spontaneous_recall_ok={_format_bool(result.spontaneous_recall_ok)} "
+        f"stdout_ok={_format_bool(result.stdout.ok)} "
+        f"stderr_ok={_format_bool(result.stderr_ok)} "
+        f"exit_code_ok={_format_bool(result.exit_code_ok)} "
+        f"forbidden_kinds_ok={_format_bool(result.forbidden_kinds_ok)} "
+        f"min_kind_counts_ok={_format_bool(result.min_kind_counts_ok)} "
+        f"preflight_ok={_format_bool(result.preflight.ok)} "
+        f"log_dir={item.log_dir}"
+    )
 
 
 def _format_timestamp(value: datetime | None) -> str:
