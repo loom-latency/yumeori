@@ -29,6 +29,27 @@ class MinKindCountValidation:
 
 
 @dataclass(frozen=True, slots=True)
+class ElapsedValidation:
+    min_seconds: float | None
+    elapsed_seconds: float | None
+
+    @property
+    def checked(self) -> bool:
+        return self.min_seconds is not None
+
+    @property
+    def ok(self) -> bool:
+        if self.min_seconds is None:
+            return True
+        if self.elapsed_seconds is None:
+            return False
+        return self.elapsed_seconds >= self.min_seconds
+
+
+UNCHECKED_ELAPSED = ElapsedValidation(min_seconds=None, elapsed_seconds=None)
+
+
+@dataclass(frozen=True, slots=True)
 class PreflightValidation:
     checked: bool
     exists: bool
@@ -68,6 +89,7 @@ UNCHECKED_PREFLIGHT = PreflightValidation(
 class RunValidationProfile:
     name: str
     expected_ticks: int
+    min_elapsed_seconds: float | None = None
     require_spontaneous_recall: bool = True
     required_kinds: tuple[str, ...] = ()
     forbidden_kinds: tuple[str, ...] = ()
@@ -110,6 +132,7 @@ class RunValidationResult:
     exit_code_exists: bool = False
     exit_code: int | None = None
     exit_code_ok: bool = True
+    elapsed: ElapsedValidation = UNCHECKED_ELAPSED
     preflight: PreflightValidation = UNCHECKED_PREFLIGHT
 
     @property
@@ -122,15 +145,26 @@ class RunValidationResult:
             and self.min_kind_counts_ok
             and self.stderr_ok
             and self.exit_code_ok
+            and self.elapsed.ok
             and self.preflight.ok
         )
 
 
+REAL_TIME_24H_MIN_ELAPSED_SECONDS = 86_300.0
+
+
 RUN_VALIDATION_PROFILES: dict[str, RunValidationProfile] = {
-    "phase1a-24h": RunValidationProfile(name="phase1a-24h", expected_ticks=8640),
+    "phase1a-24h": RunValidationProfile(
+        name="phase1a-24h",
+        expected_ticks=8640,
+        min_elapsed_seconds=REAL_TIME_24H_MIN_ELAPSED_SECONDS,
+        forbidden_kinds=("review_state_change",),
+    ),
     "phase1b-24h": RunValidationProfile(
         name="phase1b-24h",
         expected_ticks=8640,
+        min_elapsed_seconds=REAL_TIME_24H_MIN_ELAPSED_SECONDS,
+        forbidden_kinds=("review_state_change",),
         min_kind_counts=(
             ("recursion_step", 8640),
             ("structure_observation", 86),
@@ -143,7 +177,8 @@ RUN_VALIDATION_PROFILES: dict[str, RunValidationProfile] = {
     "phase1c-24h": RunValidationProfile(
         name="phase1c-24h",
         expected_ticks=8640,
-        forbidden_kinds=("report_error",),
+        min_elapsed_seconds=REAL_TIME_24H_MIN_ELAPSED_SECONDS,
+        forbidden_kinds=("report_error", "review_state_change"),
         min_kind_counts=(
             ("recursion_step", 8640),
             ("structure_observation", 86),
@@ -182,6 +217,7 @@ def validate_profile(
     return validate_run(
         log_dir=log_dir,
         expected_ticks=profile.expected_ticks,
+        min_elapsed_seconds=profile.min_elapsed_seconds,
         require_spontaneous_recall=profile.require_spontaneous_recall,
         required_kinds=profile.required_kinds,
         forbidden_kinds=profile.forbidden_kinds,
@@ -202,6 +238,7 @@ def validate_profile(
 def validate_run(
     log_dir: Path | str,
     expected_ticks: int,
+    min_elapsed_seconds: float | None = None,
     require_spontaneous_recall: bool = True,
     required_kinds: tuple[str, ...] = (),
     forbidden_kinds: tuple[str, ...] = (),
@@ -229,6 +266,7 @@ def validate_run(
     return validate_summary(
         summary=summary,
         expected_ticks=expected_ticks,
+        min_elapsed_seconds=min_elapsed_seconds,
         require_spontaneous_recall=require_spontaneous_recall,
         required_kinds=required_kinds,
         forbidden_kinds=forbidden_kinds,
@@ -247,6 +285,7 @@ def validate_summary(
     *,
     summary: LogSummary,
     expected_ticks: int,
+    min_elapsed_seconds: float | None = None,
     require_spontaneous_recall: bool = True,
     required_kinds: tuple[str, ...] = (),
     forbidden_kinds: tuple[str, ...] = (),
@@ -267,6 +306,7 @@ def validate_summary(
     min_kind_count_results = _validate_min_kind_counts(summary, min_kind_counts)
     stderr_result = _validate_stderr(stderr_path, allowed_stderr_substrings)
     exit_code_result = _validate_exit_code(exit_code_path, require_exit_code)
+    elapsed_result = _validate_elapsed(summary, min_elapsed_seconds)
     preflight_result = _validate_preflight(
         preflight_path=preflight_path,
         require_preflight=require_preflight,
@@ -293,6 +333,7 @@ def validate_summary(
         exit_code_exists=exit_code_result.exists,
         exit_code=exit_code_result.exit_code,
         exit_code_ok=exit_code_result.ok,
+        elapsed=elapsed_result,
         preflight=preflight_result,
     )
 
@@ -363,6 +404,18 @@ def _validate_required_kinds(
         count = summary.kind_counts.get(kind, 0)
         results.append(RequiredKindValidation(kind=kind, count=count, ok=count > 0))
     return tuple(results)
+
+
+def _validate_elapsed(
+    summary: LogSummary,
+    min_seconds: float | None,
+) -> ElapsedValidation:
+    if min_seconds is None:
+        return UNCHECKED_ELAPSED
+    if summary.first_timestamp is None or summary.last_timestamp is None:
+        return ElapsedValidation(min_seconds=min_seconds, elapsed_seconds=None)
+    elapsed_seconds = (summary.last_timestamp - summary.first_timestamp).total_seconds()
+    return ElapsedValidation(min_seconds=min_seconds, elapsed_seconds=elapsed_seconds)
 
 
 def _validate_preflight(

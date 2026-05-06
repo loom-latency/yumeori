@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -52,6 +52,55 @@ def test_validate_summaryは自発想起が無いとngになる() -> None:
     assert result.ok is False
     assert result.ticks_ok is True
     assert result.spontaneous_recall_ok is False
+
+
+def test_validate_summaryは実経過秒数を満たすとokになる() -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    summary = summarize_events(
+        [
+            make_event(
+                source="substrate",
+                kind="tick",
+                timestamp=start,
+            ),
+            make_event(
+                source="memory",
+                kind="spontaneous_recall",
+                timestamp=start + timedelta(seconds=20),
+            ),
+        ]
+    )
+
+    result = validate_summary(summary=summary, expected_ticks=1, min_elapsed_seconds=10.0)
+
+    assert result.ok is True
+    assert result.elapsed.checked is True
+    assert result.elapsed.elapsed_seconds == 20.0
+    assert result.elapsed.ok is True
+
+
+def test_validate_summaryは実経過秒数が足りないとngになる() -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    summary = summarize_events(
+        [
+            make_event(
+                source="substrate",
+                kind="tick",
+                timestamp=start,
+            ),
+            make_event(
+                source="memory",
+                kind="spontaneous_recall",
+                timestamp=start + timedelta(seconds=20),
+            ),
+        ]
+    )
+
+    result = validate_summary(summary=summary, expected_ticks=1, min_elapsed_seconds=30.0)
+
+    assert result.ok is False
+    assert result.elapsed.elapsed_seconds == 20.0
+    assert result.elapsed.ok is False
 
 
 def test_validate_summaryは必須kindがあるとokになる() -> None:
@@ -277,6 +326,46 @@ def test_validate_runコマンドは条件を満たすlogで成功する() -> No
     assert "spontaneous_recall_ok=true" in result.stdout
 
 
+def test_validate_runコマンドは実経過秒数を表示する() -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    log_dir = Path("test-output") / f"validate-run-elapsed-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=start,
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=start + timedelta(seconds=20),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--min-elapsed-seconds",
+            "30",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "elapsed_checked=true" in result.stdout
+    assert "elapsed_seconds=20.000" in result.stdout
+    assert "min_elapsed_seconds=30.000" in result.stdout
+    assert "elapsed_ok=false" in result.stdout
+
+
 def test_validate_runコマンドは必須kindを表示する() -> None:
     log_dir = Path("test-output") / f"validate-run-kind-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)
@@ -413,7 +502,8 @@ def test_get_run_validation_profileはphase1c条件を返す() -> None:
     profile = get_run_validation_profile("phase1c-24h")
 
     assert profile.expected_ticks == 8640
-    assert profile.forbidden_kinds == ("report_error",)
+    assert profile.min_elapsed_seconds == 86300.0
+    assert profile.forbidden_kinds == ("report_error", "review_state_change")
     assert ("report_event", 9) in profile.min_kind_counts
     assert (
         "Warning: You are sending unauthenticated requests" in profile.allowed_stderr_substrings[0]
@@ -487,10 +577,54 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
     assert result.exit_code == 1
     assert "profile=phase1c-24h" in result.stdout
     assert "expected_ticks=8640" in result.stdout
+    assert "elapsed_checked=true" in result.stdout
+    assert "elapsed_ok=false" in result.stdout
     assert "forbidden_kind=report_error count=0 ok=true" in result.stdout
+    assert "forbidden_kind=review_state_change count=0 ok=true" in result.stdout
     assert "min_kind_count=report_event min_count=9 count=1 ok=false" in result.stdout
     assert "preflight_checked=true" in result.stdout
     assert "preflight_ok=true" in result.stdout
+
+
+def test_validate_profileコマンドはreview_state_changeを禁止する() -> None:
+    log_dir = Path("test-output") / f"validate-profile-review-state-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="ethics",
+            kind="review_state_change",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-profile",
+            "--profile",
+            "phase1a-24h",
+            "--log-dir",
+            str(log_dir),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "forbidden_kind=review_state_change count=1 ok=false" in result.stdout
 
 
 def test_validate_profileコマンドはphase1c_preflight欠落で失敗する() -> None:

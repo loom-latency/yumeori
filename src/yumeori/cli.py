@@ -190,6 +190,10 @@ def validate_run_command(
         int,
         typer.Option("--expected-ticks", min=1, help="必要な tick 数。"),
     ] = 8640,
+    min_elapsed_seconds: Annotated[
+        float | None,
+        typer.Option("--min-elapsed-seconds", min=0.0, help="必要な log 上の実経過秒数。"),
+    ] = None,
     require_spontaneous_recall: Annotated[
         bool,
         typer.Option(
@@ -255,6 +259,7 @@ def validate_run_command(
     result = validate_run(
         log_dir=log_dir,
         expected_ticks=expected_ticks,
+        min_elapsed_seconds=min_elapsed_seconds,
         require_spontaneous_recall=require_spontaneous_recall,
         required_kinds=tuple(required_kind or ()),
         forbidden_kinds=tuple(forbidden_kind or ()),
@@ -273,6 +278,7 @@ def validate_run_command(
     typer.echo(f"ticks={result.summary.tick_events}")
     typer.echo(f"expected_ticks={result.expected_ticks}")
     typer.echo(f"ticks_ok={_format_bool(result.ticks_ok)}")
+    _echo_elapsed_validation(result)
     typer.echo(f"spontaneous_recall={result.summary.spontaneous_recall_events}")
     typer.echo(f"spontaneous_recall_ok={_format_bool(result.spontaneous_recall_ok)}")
     typer.echo(f"required_kinds_ok={_format_bool(result.required_kinds_ok)}")
@@ -606,6 +612,7 @@ def _echo_run_validation_result(result: RunValidationResult) -> None:
     typer.echo(f"ticks={result.summary.tick_events}")
     typer.echo(f"expected_ticks={result.expected_ticks}")
     typer.echo(f"ticks_ok={_format_bool(result.ticks_ok)}")
+    _echo_elapsed_validation(result)
     typer.echo(f"spontaneous_recall={result.summary.spontaneous_recall_events}")
     typer.echo(f"spontaneous_recall_ok={_format_bool(result.spontaneous_recall_ok)}")
     typer.echo(f"required_kinds_ok={_format_bool(result.required_kinds_ok)}")
@@ -644,6 +651,13 @@ def _echo_run_validation_result(result: RunValidationResult) -> None:
     typer.echo(f"last_timestamp={_format_timestamp(result.summary.last_timestamp)}")
 
 
+def _echo_elapsed_validation(result: RunValidationResult) -> None:
+    typer.echo(f"elapsed_checked={_format_bool(result.elapsed.checked)}")
+    typer.echo(f"elapsed_seconds={_format_optional_float(result.elapsed.elapsed_seconds)}")
+    typer.echo(f"min_elapsed_seconds={_format_optional_float(result.elapsed.min_seconds)}")
+    typer.echo(f"elapsed_ok={_format_bool(result.elapsed.ok)}")
+
+
 def _echo_preflight_validation(result: RunValidationResult) -> None:
     typer.echo(f"preflight_checked={_format_bool(result.preflight.checked)}")
     typer.echo(f"preflight_exists={_format_bool(result.preflight.exists)}")
@@ -670,3 +684,9 @@ def _format_optional_int(value: int | None) -> str:
     if value is None:
         return ""
     return str(value)
+
+
+def _format_optional_float(value: float | None) -> str:
+    if value is None:
+        return ""
+    return f"{value:.3f}"
