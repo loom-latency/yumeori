@@ -20,7 +20,7 @@ Yumeori は、以下の 5 条件を同じ装置の中で統合して観察する
 
 | Module | 役割 |
 |---|---|
-| `substrate_loop` | 常時 tick と `homeostatic_state` 更新。 |
+| `substrate_loop` | 常時 tick と内部維持変数の更新。 |
 | `memory_store` | episodic memory、忘却、要求検索、自発想起。 |
 | `structure_observer` | 構造 marker の受動的な観察。 |
 | `recursion_layer` | deepen / thin / quiet mode の再帰処理。 |
@@ -67,7 +67,7 @@ JSONL を記録の正本とし、DuckDB は query view として使う。
 |---|---|
 | 1a | `substrate_loop`, toy embedding 版 `memory_store`, `observation_logger`, `ethics_control`, `NullReportLayer`。 |
 | 1b | production embedding、vector index、`structure_observer`、`recursion_layer`、persistent DuckDB view。 |
-| 1c | strict claim boundary 付きの LLM-backed `report_layer`。 |
+| 1c | strict claim boundary 付きの Ollama-backed `report_layer`。 |
 | 2 | 長期観察と ablation。 |
 | 3 | preprint と選定済み public artifacts。 |
 

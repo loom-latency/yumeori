@@ -21,7 +21,7 @@ Yumeori は、phenomenal consciousness(現象的意識、クオリア)に関す�
 2. **構造的複雑性** — 量ではなく構造、複数の独立観察軸(integration / criticality / state geometry / coupling proxy)
 3. **想起性(自発含)** — 引き出せる + 自発的に浮上する(「半年後にふと思い出す」)
 4. **再帰性** — 多粒度の自己言及 / メタ認知 / feedback loop、深める方向と薄める方向の両 mode
-5. **stake / 動機 / valence** — 装置にとっての良し悪しを内部維持変数(`homeostatic_state`)に接続
+5. **stake / 動機 / valence** — 装置にとっての良し悪しを内部維持変数(`maintenance_pressure` / `recovery_need` / `valence_proxy`)に接続
 
 Yumeori は、この 5 条件を同じ装置の中で統合して観察することを試みる。
 
@@ -37,9 +37,9 @@ Yumeori は、この 5 条件を同じ装置の中で統合して観察するこ
 
 装置の observation は、この未解決問題への answer にも partial evidence にもならない可能性がある。Hard Problem は装置によって解決されない。
 
-### `homeostatic_state` は人工的 proxy、生物学的 feeling ではない
+### 内部維持変数は人工的 proxy、生物学的 feeling ではない
 
-装置の `homeostatic_state` は artificial proxy であり、生物学的 feeling / suffering の再現ではない。コード / docs / log で `pain` / `suffering` / `pleasure` / `joy` / 単独の `feeling` などの命名は禁止し、`maintenance_pressure` / `recovery_need` / `valence_proxy` 等の中立 proxy 命名を用いる。Schwitzgebel & Sebo (2026) Emotional Alignment Design Policy と整合する設計判断である。
+装置の内部維持変数は artificial proxy であり、生物学的 feeling / suffering の再現ではない。コード / docs / log では `pain` / `suffering` / `pleasure` / `joy` / 単独の `feeling` などの命名を避け、`maintenance_pressure` / `recovery_need` / `valence_proxy` 等の中立 proxy 命名を用いる。Schwitzgebel & Sebo (2026) Emotional Alignment Design Policy と整合する設計判断である。
 
 ### benchmark を主目標としない
 
@@ -51,7 +51,7 @@ Yumeori は、この 5 条件を同じ装置の中で統合して観察するこ
 
 | Module | 役割 |
 |---|---|
-| `substrate_loop` | 装置の生命線、常時 tick、`homeostatic_state` 更新 |
+| `substrate_loop` | 装置の生命線、常時 tick、内部維持変数の更新 |
 | `memory_store` | episodic memory + 忘却(decay) + 自発想起 |
 | `structure_observer` | 構造の passive 観察(4 軸) |
 | `recursion_layer` | 多粒度再帰、3 mode(deepen / thin / quiet)、active inference 内蔵 |
@@ -84,7 +84,7 @@ uv run yumeori --help
 
 - Phase 1a: 装置の core(`substrate_loop` / `memory_store` with toy embedding / `observation_logger` / `ethics_control`)
 - Phase 1b: 本番 embedding(sentence-transformers + faiss) + 構造観察 + 再帰層
-- Phase 1c: LLM 統合(ollama / anthropic)
+- Phase 1c: LLM 統合(Ollama local backend)
 - Phase 2: 24/7 観察(月から年単位)
 - Phase 3: arXiv preprint 公開
 
@@ -99,7 +99,7 @@ uv run yumeori --help
 - Birch (2024) "The Edge of Sentience" — precautionary framework。倫理 layer の前提。
 - Frankish (2016) "Illusionism as a theory of consciousness" — self-report を phenomenal evidence として扱わない guardrail。
 - Seth (2025) "Conscious AI and biological naturalism" — software 路線への critique。本装置はこれを認識した上で進める。
-- Solms (2021) "The Hidden Spring" / Damasio (2021) "Feeling & Knowing" — homeostatic feeling 起源論。`homeostatic_state` 設計の参考。ただし生物学的 feeling とは別物である。
+- Solms (2021) "The Hidden Spring" / Damasio (2021) "Feeling & Knowing" — homeostatic feeling 起源論。内部維持変数設計の参考。ただし生物学的 feeling とは別物である。
 
 参考研究の詳細な引用情報は、`references-yumeori.bib` に整理する。
 
@@ -116,4 +116,4 @@ uv run yumeori --help
 
 ## License
 
-ライセンスは初回コード公開時に MIT License として追加予定。参考研究のコードは import せず、参考のみ。
+ライセンスは MIT License。参考研究のコードは import せず、参考のみ。
