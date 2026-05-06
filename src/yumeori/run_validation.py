@@ -29,6 +29,42 @@ class MinKindCountValidation:
 
 
 @dataclass(frozen=True, slots=True)
+class PreflightValidation:
+    checked: bool
+    exists: bool
+    ok_value: bool
+    server_ok: bool
+    model_found: bool
+    expected_model: str | None
+    model: str | None
+
+    @property
+    def ok(self) -> bool:
+        if not self.checked:
+            return True
+        return (
+            self.exists and self.ok_value and self.server_ok and self.model_found and self.model_ok
+        )
+
+    @property
+    def model_ok(self) -> bool:
+        if self.expected_model is None:
+            return True
+        return self.model == self.expected_model
+
+
+UNCHECKED_PREFLIGHT = PreflightValidation(
+    checked=False,
+    exists=False,
+    ok_value=True,
+    server_ok=True,
+    model_found=True,
+    expected_model=None,
+    model=None,
+)
+
+
+@dataclass(frozen=True, slots=True)
 class RunValidationProfile:
     name: str
     expected_ticks: int
@@ -37,6 +73,8 @@ class RunValidationProfile:
     forbidden_kinds: tuple[str, ...] = ()
     min_kind_counts: tuple[tuple[str, int], ...] = ()
     allowed_stderr_substrings: tuple[str, ...] = ()
+    require_preflight: bool = False
+    expected_preflight_model: str | None = None
 
 
 UV_INSTALL_STDERR_SUBSTRINGS = (
@@ -72,6 +110,7 @@ class RunValidationResult:
     exit_code_exists: bool = False
     exit_code: int | None = None
     exit_code_ok: bool = True
+    preflight: PreflightValidation = UNCHECKED_PREFLIGHT
 
     @property
     def ok(self) -> bool:
@@ -83,6 +122,7 @@ class RunValidationResult:
             and self.min_kind_counts_ok
             and self.stderr_ok
             and self.exit_code_ok
+            and self.preflight.ok
         )
 
 
@@ -109,6 +149,9 @@ RUN_VALIDATION_PROFILES: dict[str, RunValidationProfile] = {
             ("structure_observation", 86),
             ("report_event", 9),
         ),
+        allowed_stderr_substrings=(HF_UNAUTHENTICATED_WARNING_SUBSTRING,),
+        require_preflight=True,
+        expected_preflight_model="phi3:mini",
     ),
 }
 
@@ -129,8 +172,13 @@ def validate_profile(
     allowed_stderr_substrings: tuple[str, ...] = (),
     exit_code_path: Path | str | None = None,
     require_exit_code: bool = False,
+    preflight_path: Path | str | None = None,
+    require_preflight: bool | None = None,
 ) -> RunValidationResult:
     profile = get_run_validation_profile(profile_name)
+    resolved_require_preflight = (
+        profile.require_preflight if require_preflight is None else require_preflight
+    )
     return validate_run(
         log_dir=log_dir,
         expected_ticks=profile.expected_ticks,
@@ -145,6 +193,9 @@ def validate_profile(
         ),
         exit_code_path=exit_code_path,
         require_exit_code=require_exit_code,
+        preflight_path=preflight_path,
+        require_preflight=resolved_require_preflight,
+        expected_preflight_model=profile.expected_preflight_model,
     )
 
 
@@ -159,6 +210,9 @@ def validate_run(
     allowed_stderr_substrings: tuple[str, ...] = (),
     exit_code_path: Path | str | None = None,
     require_exit_code: bool = False,
+    preflight_path: Path | str | None = None,
+    require_preflight: bool = False,
+    expected_preflight_model: str | None = None,
 ) -> RunValidationResult:
     summary = summarize_log(log_dir)
     resolved_stderr_path = _resolve_stderr_path(log_dir, stderr_path)
@@ -166,6 +220,11 @@ def validate_run(
         log_dir=log_dir,
         exit_code_path=exit_code_path,
         require_exit_code=require_exit_code,
+    )
+    resolved_preflight_path = _resolve_preflight_path(
+        log_dir=log_dir,
+        preflight_path=preflight_path,
+        require_preflight=require_preflight,
     )
     return validate_summary(
         summary=summary,
@@ -178,6 +237,9 @@ def validate_run(
         allowed_stderr_substrings=allowed_stderr_substrings,
         exit_code_path=resolved_exit_code_path,
         require_exit_code=require_exit_code,
+        preflight_path=resolved_preflight_path,
+        require_preflight=require_preflight,
+        expected_preflight_model=expected_preflight_model,
     )
 
 
@@ -193,6 +255,9 @@ def validate_summary(
     allowed_stderr_substrings: tuple[str, ...] = (),
     exit_code_path: Path | str | None = None,
     require_exit_code: bool = False,
+    preflight_path: Path | str | None = None,
+    require_preflight: bool = False,
+    expected_preflight_model: str | None = None,
 ) -> RunValidationResult:
     spontaneous_recall_ok = (
         summary.spontaneous_recall_events > 0 if require_spontaneous_recall else True
@@ -202,6 +267,11 @@ def validate_summary(
     min_kind_count_results = _validate_min_kind_counts(summary, min_kind_counts)
     stderr_result = _validate_stderr(stderr_path, allowed_stderr_substrings)
     exit_code_result = _validate_exit_code(exit_code_path, require_exit_code)
+    preflight_result = _validate_preflight(
+        preflight_path=preflight_path,
+        require_preflight=require_preflight,
+        expected_model=expected_preflight_model,
+    )
     return RunValidationResult(
         summary=summary,
         expected_ticks=expected_ticks,
@@ -223,6 +293,7 @@ def validate_summary(
         exit_code_exists=exit_code_result.exists,
         exit_code=exit_code_result.exit_code,
         exit_code_ok=exit_code_result.ok,
+        preflight=preflight_result,
     )
 
 
@@ -269,6 +340,20 @@ def _resolve_exit_code_path(
     return None
 
 
+def _resolve_preflight_path(
+    *,
+    log_dir: Path | str,
+    preflight_path: Path | str | None,
+    require_preflight: bool,
+) -> Path | str | None:
+    if preflight_path is not None:
+        return preflight_path
+    candidate = Path(log_dir) / "preflight.log"
+    if require_preflight or candidate.exists():
+        return candidate
+    return None
+
+
 def _validate_required_kinds(
     summary: LogSummary,
     required_kinds: tuple[str, ...],
@@ -278,6 +363,62 @@ def _validate_required_kinds(
         count = summary.kind_counts.get(kind, 0)
         results.append(RequiredKindValidation(kind=kind, count=count, ok=count > 0))
     return tuple(results)
+
+
+def _validate_preflight(
+    *,
+    preflight_path: Path | str | None,
+    require_preflight: bool,
+    expected_model: str | None,
+) -> PreflightValidation:
+    if preflight_path is None:
+        if require_preflight:
+            return PreflightValidation(
+                checked=True,
+                exists=False,
+                ok_value=False,
+                server_ok=False,
+                model_found=False,
+                expected_model=expected_model,
+                model=None,
+            )
+        return UNCHECKED_PREFLIGHT
+
+    path = Path(preflight_path)
+    if not path.exists():
+        return PreflightValidation(
+            checked=True,
+            exists=False,
+            ok_value=False,
+            server_ok=False,
+            model_found=False,
+            expected_model=expected_model,
+            model=None,
+        )
+
+    values = _read_key_value_file(path)
+    return PreflightValidation(
+        checked=True,
+        exists=True,
+        ok_value=_read_bool_value(values, "ok"),
+        server_ok=_read_bool_value(values, "server_ok"),
+        model_found=_read_bool_value(values, "model_found"),
+        expected_model=expected_model,
+        model=values.get("model"),
+    )
+
+
+def _read_key_value_file(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.partition("=")
+        if separator:
+            values[key.strip()] = value.strip()
+    return values
+
+
+def _read_bool_value(values: dict[str, str], key: str) -> bool:
+    return values.get(key, "").lower() == "true"
 
 
 def _validate_forbidden_kinds(

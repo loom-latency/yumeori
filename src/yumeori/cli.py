@@ -236,6 +236,21 @@ def validate_run_command(
             help="exit code file の存在を要求する。",
         ),
     ] = False,
+    preflight_path: Annotated[
+        Path | None,
+        typer.Option("--preflight-path", help="preflight log file。指定時は ok=true を検証する。"),
+    ] = None,
+    require_preflight: Annotated[
+        bool,
+        typer.Option(
+            "--require-preflight/--allow-missing-preflight",
+            help="preflight log file の存在を要求する。",
+        ),
+    ] = False,
+    expected_preflight_model: Annotated[
+        str | None,
+        typer.Option("--expected-preflight-model", help="preflight log の model 期待値。"),
+    ] = None,
 ) -> None:
     result = validate_run(
         log_dir=log_dir,
@@ -250,6 +265,9 @@ def validate_run_command(
         allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
         exit_code_path=exit_code_path,
         require_exit_code=require_exit_code,
+        preflight_path=preflight_path,
+        require_preflight=require_preflight,
+        expected_preflight_model=expected_preflight_model,
     )
     typer.echo(f"ok={_format_bool(result.ok)}")
     typer.echo(f"ticks={result.summary.tick_events}")
@@ -288,6 +306,7 @@ def validate_run_command(
     typer.echo(f"exit_code_exists={_format_bool(result.exit_code_exists)}")
     typer.echo(f"exit_code={_format_optional_int(result.exit_code)}")
     typer.echo(f"exit_code_ok={_format_bool(result.exit_code_ok)}")
+    _echo_preflight_validation(result)
     typer.echo(f"first_timestamp={_format_timestamp(result.summary.first_timestamp)}")
     typer.echo(f"last_timestamp={_format_timestamp(result.summary.last_timestamp)}")
     if not result.ok:
@@ -328,6 +347,10 @@ def validate_profile_command(
             help="exit code file の存在を要求する。",
         ),
     ] = False,
+    preflight_path: Annotated[
+        Path | None,
+        typer.Option("--preflight-path", help="preflight log file。指定時は ok=true を検証する。"),
+    ] = None,
 ) -> None:
     try:
         result = validate_profile(
@@ -337,6 +360,7 @@ def validate_profile_command(
             allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
             exit_code_path=exit_code_path,
             require_exit_code=require_exit_code,
+            preflight_path=preflight_path,
         )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
@@ -615,8 +639,21 @@ def _echo_run_validation_result(result: RunValidationResult) -> None:
     typer.echo(f"exit_code_exists={_format_bool(result.exit_code_exists)}")
     typer.echo(f"exit_code={_format_optional_int(result.exit_code)}")
     typer.echo(f"exit_code_ok={_format_bool(result.exit_code_ok)}")
+    _echo_preflight_validation(result)
     typer.echo(f"first_timestamp={_format_timestamp(result.summary.first_timestamp)}")
     typer.echo(f"last_timestamp={_format_timestamp(result.summary.last_timestamp)}")
+
+
+def _echo_preflight_validation(result: RunValidationResult) -> None:
+    typer.echo(f"preflight_checked={_format_bool(result.preflight.checked)}")
+    typer.echo(f"preflight_exists={_format_bool(result.preflight.exists)}")
+    typer.echo(f"preflight_ok_value={_format_bool(result.preflight.ok_value)}")
+    typer.echo(f"preflight_server_ok={_format_bool(result.preflight.server_ok)}")
+    typer.echo(f"preflight_model_found={_format_bool(result.preflight.model_found)}")
+    typer.echo(f"preflight_expected_model={result.preflight.expected_model or ''}")
+    typer.echo(f"preflight_model={result.preflight.model or ''}")
+    typer.echo(f"preflight_model_ok={_format_bool(result.preflight.model_ok)}")
+    typer.echo(f"preflight_ok={_format_bool(result.preflight.ok)}")
 
 
 def _format_timestamp(value: datetime | None) -> str:

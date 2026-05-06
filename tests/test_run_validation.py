@@ -415,6 +415,11 @@ def test_get_run_validation_profileはphase1c条件を返す() -> None:
     assert profile.expected_ticks == 8640
     assert profile.forbidden_kinds == ("report_error",)
     assert ("report_event", 9) in profile.min_kind_counts
+    assert (
+        "Warning: You are sending unauthenticated requests" in profile.allowed_stderr_substrings[0]
+    )
+    assert profile.require_preflight is True
+    assert profile.expected_preflight_model == "phi3:mini"
 
 
 def test_validate_profileコマンドはphase1c条件を表示する() -> None:
@@ -455,6 +460,17 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
             timestamp=datetime(2026, 1, 1, tzinfo=UTC),
         )
     )
+    (log_dir / "preflight.log").write_text(
+        "\n".join(
+            (
+                "ok=true",
+                "server_ok=true",
+                "model=phi3:mini",
+                "model_found=true",
+            )
+        ),
+        encoding="utf-8",
+    )
     runner = CliRunner()
 
     result = runner.invoke(
@@ -473,6 +489,94 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
     assert "expected_ticks=8640" in result.stdout
     assert "forbidden_kind=report_error count=0 ok=true" in result.stdout
     assert "min_kind_count=report_event min_count=9 count=1 ok=false" in result.stdout
+    assert "preflight_checked=true" in result.stdout
+    assert "preflight_ok=true" in result.stdout
+
+
+def test_validate_profileコマンドはphase1c_preflight欠落で失敗する() -> None:
+    log_dir = Path("test-output") / f"validate-profile-phase1c-missing-preflight-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-profile",
+            "--profile",
+            "phase1c-24h",
+            "--log-dir",
+            str(log_dir),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "preflight_checked=true" in result.stdout
+    assert "preflight_exists=false" in result.stdout
+    assert "preflight_ok=false" in result.stdout
+
+
+def test_validate_runコマンドはpreflight_model不一致で失敗する() -> None:
+    log_dir = Path("test-output") / f"validate-run-preflight-model-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    (log_dir / "preflight.log").write_text(
+        "\n".join(
+            (
+                "ok=true",
+                "server_ok=true",
+                "model=llama3.2:latest",
+                "model_found=true",
+            )
+        ),
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--require-preflight",
+            "--expected-preflight-model",
+            "phi3:mini",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "preflight_model=llama3.2:latest" in result.stdout
+    assert "preflight_model_ok=false" in result.stdout
+    assert "preflight_ok=false" in result.stdout
 
 
 def test_validate_profileコマンドはphase1b既知stderrを許容する() -> None:
