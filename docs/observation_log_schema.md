@@ -25,7 +25,10 @@ Yumeori は runtime behavior を append-only JSONL として記録する。JSONL
   "claim_level": "instrument",
   "risk_level": "nominal",
   "probe_id": null,
-  "notes": ""
+  "notes": "",
+  "payload": {
+    "tick_count": 1
+  }
 }
 ```
 
@@ -43,35 +46,48 @@ Yumeori は runtime behavior を append-only JSONL として記録する。JSONL
 
 ## Event Kinds
 
-初期 event kind:
+現在の runtime が出力する主要 event kind:
 
 - `tick`
-- `memory_write`
 - `memory_decay`
-- `retrieval`
 - `spontaneous_recall`
-- `structure_sample`
-- `recursion_mode_change`
-- `report`
+- `structure_observation`
+- `recursion_step`
+- `report_event`
+- `report_error`
 - `review_state_change`
+
+運用上予約されている event kind:
+
 - `archive`
 
 ## Payload Fields
 
-Events may include typed payloads.
+Events include a `payload` object. `payload` fields depend on `kind`; unused fields are omitted.
+
+Typical payload fields:
+
+| Event kind | 主な payload |
+|---|---|
+| `tick` | `tick_count`, `maintenance_pressure`, `recovery_need`, `valence_proxy`, `arousal_proxy`, `instability_index` |
+| `memory_decay` | `entry_id`, `decay_weight` |
+| `spontaneous_recall` | `entry_id`, `retrieval_count` |
+| `structure_observation` | `tick_count`, `state_geometry_status`, `iit_proxy_status`, `criticality_proxy_status`, `coupling_gate_status`, `recursion_events` |
+| `recursion_step` | `mode`, `depth`, `prior_strength`, `self_model_strength`, `prediction_horizon`, `output_suppressed`, `spontaneous_recall_input` |
+| `report_event` | `report_trace_id`, `prompt_length`, `response_length`, `response_text`, `response_truncated` |
+| `report_error` | `error_type` |
+| `review_state_change` | `from_state`, `to_state` |
+
+Example:
 
 ```json
 {
-  "substrate_state": {},
-  "memory_event": {},
-  "structure_event": {},
-  "recursion_event": {},
-  "report_event": {},
-  "ethics_event": {}
+  "payload": {
+    "entry_id": "uuid",
+    "retrieval_count": 1
+  }
 }
 ```
-
-Unused payloads should be omitted or set to `null`。
 
 ## Claim Fields
 
