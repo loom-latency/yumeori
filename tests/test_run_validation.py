@@ -503,6 +503,7 @@ def test_get_run_validation_profileはphase1c条件を返す() -> None:
 
     assert profile.expected_ticks == 8640
     assert profile.min_elapsed_seconds == 86300.0
+    assert profile.require_exit_code is True
     assert profile.forbidden_kinds == ("report_error", "review_state_change")
     assert ("report_event", 9) in profile.min_kind_counts
     assert (
@@ -579,6 +580,8 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
     assert "expected_ticks=8640" in result.stdout
     assert "elapsed_checked=true" in result.stdout
     assert "elapsed_ok=false" in result.stdout
+    assert "exit_code_checked=true" in result.stdout
+    assert "exit_code_exists=false" in result.stdout
     assert "forbidden_kind=report_error count=0 ok=true" in result.stdout
     assert "forbidden_kind=review_state_change count=0 ok=true" in result.stdout
     assert "min_kind_count=report_event min_count=9 count=1 ok=false" in result.stdout
@@ -625,6 +628,42 @@ def test_validate_profileコマンドはreview_state_changeを禁止する() -> 
 
     assert result.exit_code == 1
     assert "forbidden_kind=review_state_change count=1 ok=false" in result.stdout
+
+
+def test_validate_profileコマンドはexit_codeを既定で要求する() -> None:
+    log_dir = Path("test-output") / f"validate-profile-exit-code-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-profile",
+            "--profile",
+            "phase1a-24h",
+            "--log-dir",
+            str(log_dir),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "exit_code_checked=true" in result.stdout
+    assert "exit_code_exists=false" in result.stdout
+    assert "exit_code_ok=false" in result.stdout
 
 
 def test_validate_profileコマンドはphase1c_preflight欠落で失敗する() -> None:

@@ -90,6 +90,7 @@ class RunValidationProfile:
     name: str
     expected_ticks: int
     min_elapsed_seconds: float | None = None
+    require_exit_code: bool = False
     require_spontaneous_recall: bool = True
     required_kinds: tuple[str, ...] = ()
     forbidden_kinds: tuple[str, ...] = ()
@@ -158,12 +159,14 @@ RUN_VALIDATION_PROFILES: dict[str, RunValidationProfile] = {
         name="phase1a-24h",
         expected_ticks=8640,
         min_elapsed_seconds=REAL_TIME_24H_MIN_ELAPSED_SECONDS,
+        require_exit_code=True,
         forbidden_kinds=("review_state_change",),
     ),
     "phase1b-24h": RunValidationProfile(
         name="phase1b-24h",
         expected_ticks=8640,
         min_elapsed_seconds=REAL_TIME_24H_MIN_ELAPSED_SECONDS,
+        require_exit_code=True,
         forbidden_kinds=("review_state_change",),
         min_kind_counts=(
             ("recursion_step", 8640),
@@ -178,6 +181,7 @@ RUN_VALIDATION_PROFILES: dict[str, RunValidationProfile] = {
         name="phase1c-24h",
         expected_ticks=8640,
         min_elapsed_seconds=REAL_TIME_24H_MIN_ELAPSED_SECONDS,
+        require_exit_code=True,
         forbidden_kinds=("report_error", "review_state_change"),
         min_kind_counts=(
             ("recursion_step", 8640),
@@ -214,6 +218,7 @@ def validate_profile(
     resolved_require_preflight = (
         profile.require_preflight if require_preflight is None else require_preflight
     )
+    resolved_require_exit_code = profile.require_exit_code or require_exit_code
     return validate_run(
         log_dir=log_dir,
         expected_ticks=profile.expected_ticks,
@@ -228,7 +233,7 @@ def validate_profile(
             *allowed_stderr_substrings,
         ),
         exit_code_path=exit_code_path,
-        require_exit_code=require_exit_code,
+        require_exit_code=resolved_require_exit_code,
         preflight_path=preflight_path,
         require_preflight=resolved_require_preflight,
         expected_preflight_model=profile.expected_preflight_model,
