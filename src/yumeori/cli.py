@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import random
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -8,18 +7,11 @@ from typing import Annotated
 
 import typer
 
-from yumeori.embeddings import ToyEmbedding
-from yumeori.ethics_control import EthicsControl
-from yumeori.indexes import NumpyLinearSearch
+from yumeori.ablation import run_ablation_suite
 from yumeori.log_summary import summarize_log
-from yumeori.memory_store import MemoryStore, MemoryStoreConfig
-from yumeori.models import SubstrateState
 from yumeori.observation_db import DuckDbObservationView
-from yumeori.observation_logger import JsonlObservationLogger
-from yumeori.recursion_layer import RecursionLayer
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
-from yumeori.structure_observer import StructureObserver, StructureObserverConfig
-from yumeori.substrate_loop import SimpleSubstrateLoop
+from yumeori.runtime_factory import RuntimeFactoryConfig, build_runtime
 
 app = typer.Typer(help="Yumeori runtime CLI")
 
@@ -41,7 +33,7 @@ def run_once(
     ] = None,
 ) -> None:
     now = _parse_timestamp(timestamp)
-    runtime = _build_runtime(log_dir=log_dir, now=now)
+    runtime = build_runtime(RuntimeFactoryConfig(log_dir=log_dir, now=now))
     result = runtime.run_once(now)
     typer.echo(f"{len(result.events)} events logged")
     typer.echo(f"review_state={result.review_state}")
@@ -95,15 +87,17 @@ def run(
     ] = 100,
 ) -> None:
     start = _parse_timestamp(timestamp)
-    runtime = _build_runtime(
-        log_dir=log_dir,
-        now=start,
-        seed_memory=seed_memory,
-        rng_seed=rng_seed,
-        spontaneous_rate=spontaneous_rate,
-        enable_recursion_layer=recursion_layer,
-        enable_structure_observer=structure_observer,
-        structure_subsample=structure_subsample,
+    runtime = build_runtime(
+        RuntimeFactoryConfig(
+            log_dir=log_dir,
+            now=start,
+            seed_memory=seed_memory,
+            rng_seed=rng_seed,
+            spontaneous_rate=spontaneous_rate,
+            enable_recursion_layer=recursion_layer,
+            enable_structure_observer=structure_observer,
+            structure_subsample=structure_subsample,
+        )
     )
     if real_time:
         result = _run_real_time(runtime, ticks, tick_seconds)
@@ -159,38 +153,52 @@ def db_summary(
     typer.echo(f"review_state_change={counts.get('review_state_change', 0)}")
 
 
-def _build_runtime(
-    log_dir: Path,
-    now: datetime,
-    seed_memory: str | None = None,
-    rng_seed: int | None = None,
-    spontaneous_rate: float = 0.01,
-    enable_recursion_layer: bool = False,
-    enable_structure_observer: bool = False,
-    structure_subsample: int = 100,
-) -> YumeoriRuntime:
-    embedding = ToyEmbedding()
-    index = NumpyLinearSearch(embedding.dim)
-    rng = random.Random(rng_seed) if rng_seed is not None else None
-    memory_store = MemoryStore(
-        embedding=embedding,
-        index=index,
-        config=MemoryStoreConfig(spontaneous_rate=spontaneous_rate),
-        rng=rng,
+@app.command("ablation-smoke")
+def ablation_smoke(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="ablation smoke の観察ログ root directory。"),
+    ] = Path("observations/ablation-smoke"),
+    ticks: Annotated[int, typer.Option("--ticks", min=1, help="各 variant の tick 数。")] = 3,
+    tick_seconds: Annotated[
+        float,
+        typer.Option("--tick-seconds", min=0.001, help="tick 間隔の秒数。"),
+    ] = 10.0,
+    timestamp: Annotated[
+        str | None,
+        typer.Option("--timestamp", help="ISO 8601 timestamp。未指定なら現在時刻。"),
+    ] = None,
+    seed_memory: Annotated[
+        str,
+        typer.Option("--seed-memory", help="各 variant に共通で入れる seed memory。"),
+    ] = "pressure low recovery low valence positive",
+    rng_seed: Annotated[
+        int,
+        typer.Option("--rng-seed", help="各 variant の再現用 seed。"),
+    ] = 7,
+    structure_subsample: Annotated[
+        int,
+        typer.Option("--structure-subsample", min=1, help="structure_observer の間引き率。"),
+    ] = 1,
+) -> None:
+    start = _parse_timestamp(timestamp)
+    results = run_ablation_suite(
+        root_log_dir=log_dir,
+        start=start,
+        tick_count=ticks,
+        tick_seconds=tick_seconds,
+        seed_memory=seed_memory,
+        rng_seed=rng_seed,
+        structure_subsample=structure_subsample,
     )
-    if seed_memory is not None and seed_memory.strip():
-        memory_store.write(seed_memory.strip(), _seed_state(), now)
-    return YumeoriRuntime(
-        substrate_loop=SimpleSubstrateLoop(memory_store),
-        logger=JsonlObservationLogger(log_dir),
-        ethics_control=EthicsControl(),
-        recursion_layer=RecursionLayer() if enable_recursion_layer else None,
-        structure_observer=(
-            StructureObserver(StructureObserverConfig(subsample_rate=structure_subsample))
-            if enable_structure_observer
-            else None
-        ),
-    )
+    for result in results:
+        typer.echo(
+            f"variant={result.variant.name} "
+            f"events_total={result.summary.total_events} "
+            f"spontaneous_recall={result.summary.spontaneous_recall_events} "
+            f"recursion_step={result.summary.recursion_step_events} "
+            f"structure_observation={result.summary.structure_observation_events}"
+        )
 
 
 def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:
@@ -201,16 +209,6 @@ def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> 
         latest = runtime.run_once(datetime.now(UTC))
         events.extend(latest.events)
     return RuntimeResult(events=events, review_state=latest.review_state)
-
-
-def _seed_state() -> SubstrateState:
-    return SubstrateState(
-        maintenance_pressure=0.0,
-        recovery_need=0.0,
-        valence_proxy=0.0,
-        arousal_proxy=0.2,
-        instability_index=0.0,
-    )
 
 
 def _parse_timestamp(value: str | None) -> datetime:
