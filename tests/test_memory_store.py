@@ -3,6 +3,8 @@ from __future__ import annotations
 import random
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from yumeori.embeddings import ToyEmbedding
 from yumeori.indexes import NumpyLinearSearch
 from yumeori.memory_store import MemoryStore, MemoryStoreConfig
@@ -72,3 +74,38 @@ def test_rebuild_indexは既存memoryを新しいindexへ再投入する() -> No
     assert rebuild.index_count == 1
     assert rebuild.embedding_dimensions == new_embedding.dim
     assert results[0].entry_id == entry.entry_id
+
+
+def test_index_rebuild_sessionはbatch完了時にindexを差し替える() -> None:
+    embedding = ToyEmbedding()
+    store = MemoryStore(embedding, NumpyLinearSearch(embedding.dim))
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    first_entry = store.write("quiet maintenance pressure", _state(), now)
+    store.write("active recovery pressure", _state(), now)
+    new_embedding = ToyEmbedding()
+    new_index = NumpyLinearSearch(new_embedding.dim)
+    session = store.start_index_rebuild(new_embedding, new_index)
+
+    first_progress = session.step(1)
+    old_results = store.retrieve("maintenance pressure", 1)
+    second_progress = session.step(1)
+    new_results = store.retrieve("maintenance pressure", 1)
+
+    assert first_progress.entry_count == 2
+    assert first_progress.index_count == 1
+    assert first_progress.migrated_count == 1
+    assert first_progress.done is False
+    assert old_results[0].entry_id == first_entry.entry_id
+    assert second_progress.index_count == 2
+    assert second_progress.migrated_count == 2
+    assert second_progress.done is True
+    assert new_results[0].entry_id == first_entry.entry_id
+
+
+def test_index_rebuild_sessionはbatch_sizeが0なら拒否する() -> None:
+    embedding = ToyEmbedding()
+    store = MemoryStore(embedding, NumpyLinearSearch(embedding.dim))
+    session = store.start_index_rebuild(ToyEmbedding(), NumpyLinearSearch(embedding.dim))
+
+    with pytest.raises(ValueError, match="batch_size must be positive"):
+        session.step(0)

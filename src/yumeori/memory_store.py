@@ -57,6 +57,15 @@ class MemoryIndexRebuild:
     embedding_dimensions: int
 
 
+@dataclass(frozen=True, slots=True)
+class MemoryIndexRebuildProgress:
+    entry_count: int
+    index_count: int
+    embedding_dimensions: int
+    migrated_count: int
+    done: bool
+
+
 class MemoryStore:
     def __init__(
         self,
@@ -139,6 +148,22 @@ class MemoryStore:
             embedding_dimensions=embedding.dim,
         )
 
+    def start_index_rebuild(
+        self,
+        embedding: EmbeddingProvider,
+        index: VectorIndex,
+    ) -> MemoryIndexRebuildSession:
+        return MemoryIndexRebuildSession(
+            store=self,
+            embedding=embedding,
+            index=index,
+            entries=list(self._entries.values()),
+        )
+
+    def apply_rebuilt_index(self, embedding: EmbeddingProvider, index: VectorIndex) -> None:
+        self._embedding = embedding
+        self._index = index
+
     def spontaneous_retrieve(self, state: SubstrateState, now: datetime) -> MemoryEntry | None:
         if not self._entries or self._rng.random() > self._config.spontaneous_rate:
             return None
@@ -212,3 +237,40 @@ class MemoryStore:
         valence = "valence_positive" if state.valence_proxy >= 0.0 else "valence_negative"
         arousal = "arousal_high" if state.arousal_proxy >= 0.5 else "arousal_low"
         return f"{pressure} {recovery} {valence} {arousal}"
+
+
+class MemoryIndexRebuildSession:
+    def __init__(
+        self,
+        store: MemoryStore,
+        embedding: EmbeddingProvider,
+        index: VectorIndex,
+        entries: list[MemoryEntry],
+    ) -> None:
+        self._store = store
+        self._embedding = embedding
+        self._index = index
+        self._entries = entries
+        self._cursor = 0
+
+    def step(self, batch_size: int) -> MemoryIndexRebuildProgress:
+        if batch_size <= 0:
+            msg = "batch_size must be positive"
+            raise ValueError(msg)
+
+        upper = min(len(self._entries), self._cursor + batch_size)
+        for entry in self._entries[self._cursor : upper]:
+            self._index.add(self._embedding.embed(entry.content), entry.entry_id)
+        self._cursor = upper
+
+        done = self._cursor >= len(self._entries)
+        if done:
+            self._store.apply_rebuilt_index(self._embedding, self._index)
+
+        return MemoryIndexRebuildProgress(
+            entry_count=len(self._entries),
+            index_count=self._index.count,
+            embedding_dimensions=self._embedding.dim,
+            migrated_count=self._cursor,
+            done=done,
+        )
