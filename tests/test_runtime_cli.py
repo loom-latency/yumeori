@@ -198,3 +198,28 @@ def test_summarizeはlogの主要件数を表示する() -> None:
     assert "structure_observation=0" in result.stdout
     assert "report_event=0" in result.stdout
     assert "report_error=0" in result.stdout
+
+
+def test_report_probeはreport_event件数を表示する() -> None:
+    log_dir = Path("test-output") / f"cli-report-probe-{uuid4().hex}"
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "report-probe",
+            "--log-dir",
+            str(log_dir),
+            "--timestamp",
+            "2026-01-01T00:00:00Z",
+            "--response-text",
+            "abcde",
+            "--max-response-chars",
+            "3",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "events_total=2" in result.stdout
+    assert "report_event=1" in result.stdout
+    assert "report_error=0" in result.stdout

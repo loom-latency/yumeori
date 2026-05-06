@@ -11,6 +11,7 @@ from yumeori.ablation import compare_ablation_results, run_ablation_suite
 from yumeori.log_summary import summarize_log
 from yumeori.observation_db import DuckDbObservationView
 from yumeori.recursion_probe import run_recursion_probe
+from yumeori.report_probe import run_report_probe
 from yumeori.run_validation import validate_run
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
 from yumeori.runtime_factory import (
@@ -385,6 +386,42 @@ def structure_probe(
     typer.echo(f"criticality_proxy_status={result.criticality_proxy_status}")
     typer.echo(f"coupling_gate_status={result.coupling_gate_status}")
     typer.echo(f"recursion_events={result.recursion_events}")
+
+
+@app.command("report-probe")
+def report_probe(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="report probe の観察ログ directory。"),
+    ] = Path("observations/report-probe"),
+    timestamp: Annotated[
+        str | None,
+        typer.Option("--timestamp", help="ISO 8601 timestamp。未指定なら現在時刻。"),
+    ] = None,
+    response_text: Annotated[
+        str,
+        typer.Option("--response-text", help="probe 用 report response。"),
+    ] = "observable signals stayed within the configured range",
+    max_response_chars: Annotated[
+        int,
+        typer.Option("--max-response-chars", min=1, help="保存する response 文字数上限。"),
+    ] = 4000,
+    fail: Annotated[
+        bool,
+        typer.Option("--fail/--no-fail", help="report_error 経路を検証する。"),
+    ] = False,
+) -> None:
+    result = run_report_probe(
+        log_dir=log_dir,
+        timestamp=_parse_timestamp(timestamp),
+        response_text=response_text,
+        max_response_chars=max_response_chars,
+        fail=fail,
+    )
+    typer.echo(f"events_total={result.event_count}")
+    typer.echo(f"report_event={result.report_event_count}")
+    typer.echo(f"report_error={result.report_error_count}")
+    typer.echo(f"review_state={result.review_state}")
 
 
 def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:
