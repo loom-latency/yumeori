@@ -56,9 +56,13 @@ class YumeoriRuntime:
         if self._structure_observer is not None:
             events.extend(self._structure_observer.observe(events, now))
         if self._report_layer is not None and self._tick_index % self._report_interval_ticks == 0:
-            report_event = self._report_layer.report(_build_report_state(events, now))
-            if report_event is not None:
-                events.append(report_event)
+            try:
+                report_event = self._report_layer.report(_build_report_state(events, now))
+            except Exception as exc:
+                events.append(_build_report_error_event(type(exc).__name__, now))
+            else:
+                if report_event is not None:
+                    events.append(report_event)
         self._tick_index += 1
 
         appended: list[Event] = []
@@ -90,3 +94,13 @@ class YumeoriRuntime:
 def _build_report_state(events: list[Event], now: datetime) -> str:
     kinds = ", ".join(event.kind for event in events)
     return f"timestamp={now.isoformat()}; event_count={len(events)}; event_kinds={kinds}"
+
+
+def _build_report_error_event(error_type: str, now: datetime) -> Event:
+    return make_event(
+        source="report",
+        kind="report_error",
+        timestamp=now,
+        risk_level="warning",
+        payload={"error_type": error_type},
+    )

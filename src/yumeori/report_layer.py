@@ -38,6 +38,7 @@ class OllamaReportConfig:
     temperature: float = 0.0
     num_predict: int = 256
     max_prompt_chars: int = 4000
+    max_response_chars: int = 4000
 
 
 class OllamaModuleClient:
@@ -86,6 +87,10 @@ class OllamaReportLayer:
             },
         )
         response_text = _extract_response_text(response)
+        stored_response_text, response_truncated = _clip_text(
+            response_text,
+            self._config.max_response_chars,
+        )
         return make_event(
             source="report",
             kind="report_event",
@@ -97,14 +102,15 @@ class OllamaReportLayer:
                 "report_trace_id": report_trace_id,
                 "prompt_length": len(prompt_text),
                 "response_length": len(response_text),
-                "response_text": response_text,
+                "response_text": stored_response_text,
+                "response_truncated": response_truncated,
             },
         )
 
 
 def _build_prompt(state: object, prompt: str | None, max_chars: int) -> str:
     source_text = prompt if prompt is not None else str(state)
-    clipped = source_text[:max_chars]
+    clipped, _truncated = _clip_text(source_text, max_chars)
     return (
         "Write a neutral observation report about the provided runtime state. "
         "Do not make a sentience or consciousness claim. "
@@ -130,3 +136,12 @@ def _extract_response_text(response: object) -> str:
 
     msg = "ollama response did not include message content"
     raise RuntimeError(msg)
+
+
+def _clip_text(value: str, max_chars: int) -> tuple[str, bool]:
+    if max_chars <= 0:
+        msg = "max_chars must be positive"
+        raise ValueError(msg)
+    if len(value) <= max_chars:
+        return value, False
+    return value[:max_chars], True

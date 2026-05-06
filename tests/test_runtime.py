@@ -36,6 +36,11 @@ class FakeReportLayer:
         )
 
 
+class FailingReportLayer:
+    def report(self, state: object, prompt: str | None = None) -> Event:
+        raise ValueError("private runtime detail")
+
+
 def test_runtimeはreport_intervalごとにreport_eventを書く() -> None:
     now = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
     log_dir = Path("test-output") / f"runtime-report-{uuid4().hex}"
@@ -53,6 +58,30 @@ def test_runtimeはreport_intervalごとにreport_eventを書く() -> None:
     assert [event.kind for event in result.events] == ["tick", "report_event"]
     assert len(report_layer.states) == 1
     assert '"kind":"report_event"' in (log_dir / "2026-01.jsonl").read_text(encoding="utf-8")
+
+
+def test_runtimeはreport_layer失敗をerror_eventにして継続する() -> None:
+    now = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    log_dir = Path("test-output") / f"runtime-report-error-{uuid4().hex}"
+    runtime = YumeoriRuntime(
+        substrate_loop=_build_substrate_loop(),
+        logger=JsonlObservationLogger(log_dir),
+        ethics_control=EthicsControl(),
+        report_layer=FailingReportLayer(),
+        report_interval_ticks=1,
+    )
+
+    result = runtime.run_once(now)
+    log_text = (log_dir / "2026-01.jsonl").read_text(encoding="utf-8")
+
+    assert [event.kind for event in result.events] == [
+        "tick",
+        "report_error",
+        "review_state_change",
+    ]
+    assert result.events[1].risk_level == "warning"
+    assert result.events[1].payload == {"error_type": "ValueError"}
+    assert "private runtime detail" not in log_text
 
 
 def test_runtimeはreport_intervalが0なら拒否する() -> None:

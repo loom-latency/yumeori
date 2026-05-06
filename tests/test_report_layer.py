@@ -73,6 +73,7 @@ def test_OllamaReportLayerはreport_trace_id必須のeventを作る() -> None:
     assert isinstance(event.payload["report_trace_id"], str)
     assert client.model == "local-test"
     assert event.payload["response_text"] == "observable signals stayed within the configured range"
+    assert event.payload["response_truncated"] is False
 
 
 def test_OllamaReportLayerはprompt本文をpayloadに保存しない() -> None:
@@ -90,6 +91,20 @@ def test_OllamaReportLayerはmessage_contentが無いresponseを拒否する() -
 
     with pytest.raises(RuntimeError):
         layer.report(state={})
+
+
+def test_OllamaReportLayerは長いresponseを切り詰める() -> None:
+    client = FakeOllamaClient("abcdef")
+    layer = OllamaReportLayer(
+        client=client,
+        config=OllamaReportConfig(model="local-test", max_response_chars=3),
+    )
+
+    event = layer.report(state={})
+
+    assert event.payload["response_length"] == 6
+    assert event.payload["response_text"] == "abc"
+    assert event.payload["response_truncated"] is True
 
 
 def test_OllamaModuleClientはollama_chatを呼び出せる(monkeypatch: pytest.MonkeyPatch) -> None:
