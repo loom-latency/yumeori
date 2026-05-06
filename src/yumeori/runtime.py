@@ -50,12 +50,20 @@ class YumeoriRuntime:
         self._tick_index = 0
 
     def run_once(self, now: datetime) -> RuntimeResult:
+        start_state = self._ethics_control.state
+        if start_state in {"inactive", "archive"}:
+            return RuntimeResult(events=[], review_state=start_state)
+
         events = self._substrate_loop.tick(now)
-        if self._recursion_layer is not None:
+        if start_state == "active" and self._recursion_layer is not None:
             events.extend(self._recursion_layer.process(events, now))
         if self._structure_observer is not None:
             events.extend(self._structure_observer.observe(events, now))
-        if self._report_layer is not None and self._tick_index % self._report_interval_ticks == 0:
+        if (
+            start_state == "active"
+            and self._report_layer is not None
+            and self._tick_index % self._report_interval_ticks == 0
+        ):
             try:
                 report_event = self._report_layer.report(_build_report_state(events, now))
             except Exception as exc:
