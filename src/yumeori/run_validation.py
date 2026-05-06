@@ -36,6 +36,18 @@ class RunValidationProfile:
     required_kinds: tuple[str, ...] = ()
     forbidden_kinds: tuple[str, ...] = ()
     min_kind_counts: tuple[tuple[str, int], ...] = ()
+    allowed_stderr_substrings: tuple[str, ...] = ()
+
+
+UV_INSTALL_STDERR_SUBSTRINGS = (
+    "Building yumeori @ file:///app",
+    "Built yumeori @ file:///app",
+    "Uninstalled 1 package",
+    "Installed 1 package",
+)
+HF_UNAUTHENTICATED_WARNING_SUBSTRING = (
+    "Warning: You are sending unauthenticated requests to the HF Hub."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +95,10 @@ RUN_VALIDATION_PROFILES: dict[str, RunValidationProfile] = {
             ("recursion_step", 8640),
             ("structure_observation", 86),
         ),
+        allowed_stderr_substrings=(
+            *UV_INSTALL_STDERR_SUBSTRINGS,
+            HF_UNAUTHENTICATED_WARNING_SUBSTRING,
+        ),
     ),
     "phase1c-24h": RunValidationProfile(
         name="phase1c-24h",
@@ -123,7 +139,10 @@ def validate_profile(
         forbidden_kinds=profile.forbidden_kinds,
         min_kind_counts=profile.min_kind_counts,
         stderr_path=stderr_path,
-        allowed_stderr_substrings=allowed_stderr_substrings,
+        allowed_stderr_substrings=(
+            *profile.allowed_stderr_substrings,
+            *allowed_stderr_substrings,
+        ),
         exit_code_path=exit_code_path,
         require_exit_code=require_exit_code,
     )

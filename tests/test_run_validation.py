@@ -475,6 +475,67 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
     assert "min_kind_count=report_event min_count=9 count=1 ok=false" in result.stdout
 
 
+def test_validate_profileコマンドはphase1b既知stderrを許容する() -> None:
+    log_dir = Path("test-output") / f"validate-profile-phase1b-stderr-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="recursion",
+            kind="recursion_step",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="structure",
+            kind="structure_observation",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    (log_dir / "stderr.log").write_text(
+        "\n".join(
+            (
+                "   Building yumeori @ file:///app",
+                "      Built yumeori @ file:///app",
+                "Uninstalled 1 package in 26ms",
+                "Installed 1 package in 18ms",
+                "Warning: You are sending unauthenticated requests to the HF Hub.",
+            )
+        ),
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-profile",
+            "--profile",
+            "phase1b-24h",
+            "--log-dir",
+            str(log_dir),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "stderr_checked=true" in result.stdout
+    assert "stderr_ok=true" in result.stdout
+
+
 def test_validate_runコマンドは既定stderr_logを検証する() -> None:
     log_dir = Path("test-output") / f"validate-run-default-stderr-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)
