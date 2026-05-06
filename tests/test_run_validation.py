@@ -54,6 +54,65 @@ def test_validate_summaryは自発想起が無いとngになる() -> None:
     assert result.spontaneous_recall_ok is False
 
 
+def test_validate_summaryは必須kindがあるとokになる() -> None:
+    summary = summarize_events(
+        [
+            make_event(
+                source="substrate",
+                kind="tick",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="memory",
+                kind="spontaneous_recall",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="recursion",
+                kind="recursion_step",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+        ]
+    )
+
+    result = validate_summary(
+        summary=summary,
+        expected_ticks=1,
+        required_kinds=("recursion_step",),
+    )
+
+    assert result.ok is True
+    assert result.required_kinds_ok is True
+    assert result.required_kinds[0].count == 1
+
+
+def test_validate_summaryは必須kindが無いとngになる() -> None:
+    summary = summarize_events(
+        [
+            make_event(
+                source="substrate",
+                kind="tick",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="memory",
+                kind="spontaneous_recall",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+        ]
+    )
+
+    result = validate_summary(
+        summary=summary,
+        expected_ticks=1,
+        required_kinds=("recursion_step",),
+    )
+
+    assert result.ok is False
+    assert result.required_kinds_ok is False
+    assert result.required_kinds[0].count == 0
+
+
 def test_validate_runコマンドは条件を満たすlogで成功する() -> None:
     log_dir = Path("test-output") / f"validate-run-ok-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)
@@ -88,6 +147,50 @@ def test_validate_runコマンドは条件を満たすlogで成功する() -> No
     assert "ok=true" in result.stdout
     assert "ticks_ok=true" in result.stdout
     assert "spontaneous_recall_ok=true" in result.stdout
+
+
+def test_validate_runコマンドは必須kindを表示する() -> None:
+    log_dir = Path("test-output") / f"validate-run-kind-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="recursion",
+            kind="recursion_step",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--require-kind",
+            "recursion_step",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "required_kinds_ok=true" in result.stdout
+    assert "required_kind=recursion_step count=1 ok=true" in result.stdout
 
 
 def test_validate_runコマンドはstderrとexit_codeも検証する() -> None:
@@ -139,6 +242,49 @@ def test_validate_runコマンドはstderrとexit_codeも検証する() -> None:
     assert "exit_code_ok=true" in result.stdout
 
 
+def test_validate_runコマンドは許容済みstderrなら成功する() -> None:
+    root_dir = Path("test-output") / f"validate-run-allowed-stderr-{uuid4().hex}"
+    log_dir = root_dir / "logs"
+    stderr_path = root_dir / "stderr.log"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    root_dir.mkdir(parents=True, exist_ok=True)
+    stderr_path.write_text("Warning: You are sending unauthenticated requests\n", encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--stderr-path",
+            str(stderr_path),
+            "--allowed-stderr-substring",
+            "Warning: You are sending unauthenticated requests",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "stderr_unexpected_lines=0" in result.stdout
+    assert "stderr_ok=true" in result.stdout
+
+
 def test_validate_runコマンドはstderr出力があると失敗する() -> None:
     root_dir = Path("test-output") / f"validate-run-stderr-{uuid4().hex}"
     log_dir = root_dir / "logs"
@@ -178,6 +324,7 @@ def test_validate_runコマンドはstderr出力があると失敗する() -> No
     assert result.exit_code == 1
     assert "ok=false" in result.stdout
     assert "stderr_ok=false" in result.stdout
+    assert "stderr_unexpected_lines=1" in result.stdout
 
 
 def test_validate_runコマンドは条件未達で失敗する() -> None:

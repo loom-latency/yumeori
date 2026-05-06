@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 
 from yumeori.models import Event
 from yumeori.observation_logger import JsonlObservationLogger
@@ -18,6 +19,7 @@ class LogSummary:
     recursion_step_events: int
     structure_observation_events: int
     review_state_change_events: int
+    kind_counts: Mapping[str, int]
     first_timestamp: datetime | None
     last_timestamp: datetime | None
 
@@ -35,11 +37,13 @@ def summarize_events(events: Iterable[Event]) -> LogSummary:
     recursion_step_events = 0
     structure_observation_events = 0
     review_state_change_events = 0
+    kind_counts: dict[str, int] = {}
     first_timestamp: datetime | None = None
     last_timestamp: datetime | None = None
 
     for event in events:
         total_events += 1
+        kind_counts[event.kind] = kind_counts.get(event.kind, 0) + 1
         if event.kind == "tick":
             tick_events += 1
         elif event.kind == "spontaneous_recall":
@@ -66,6 +70,7 @@ def summarize_events(events: Iterable[Event]) -> LogSummary:
         recursion_step_events=recursion_step_events,
         structure_observation_events=structure_observation_events,
         review_state_change_events=review_state_change_events,
+        kind_counts=MappingProxyType(kind_counts),
         first_timestamp=first_timestamp,
         last_timestamp=last_timestamp,
     )

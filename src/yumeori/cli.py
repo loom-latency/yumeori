@@ -171,9 +171,20 @@ def validate_run_command(
             help="自発想起が1件以上あることを要求する。",
         ),
     ] = True,
+    required_kind: Annotated[
+        list[str] | None,
+        typer.Option("--require-kind", help="1件以上必要な event kind。複数指定可。"),
+    ] = None,
     stderr_path: Annotated[
         Path | None,
         typer.Option("--stderr-path", help="stderr log file。指定時は空であることを検証する。"),
+    ] = None,
+    allowed_stderr_substring: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--allowed-stderr-substring",
+            help="stderr に出ても許容する文字列。複数指定可。",
+        ),
     ] = None,
     exit_code_path: Annotated[
         Path | None,
@@ -193,7 +204,9 @@ def validate_run_command(
         log_dir=log_dir,
         expected_ticks=expected_ticks,
         require_spontaneous_recall=require_spontaneous_recall,
+        required_kinds=tuple(required_kind or ()),
         stderr_path=stderr_path,
+        allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
         exit_code_path=exit_code_path,
         require_exit_code=require_exit_code,
     )
@@ -203,9 +216,17 @@ def validate_run_command(
     typer.echo(f"ticks_ok={_format_bool(result.ticks_ok)}")
     typer.echo(f"spontaneous_recall={result.summary.spontaneous_recall_events}")
     typer.echo(f"spontaneous_recall_ok={_format_bool(result.spontaneous_recall_ok)}")
+    typer.echo(f"required_kinds_ok={_format_bool(result.required_kinds_ok)}")
+    for kind_result in result.required_kinds:
+        typer.echo(
+            f"required_kind={kind_result.kind} "
+            f"count={kind_result.count} "
+            f"ok={_format_bool(kind_result.ok)}"
+        )
     typer.echo(f"stderr_checked={_format_bool(result.stderr_checked)}")
     typer.echo(f"stderr_exists={_format_bool(result.stderr_exists)}")
     typer.echo(f"stderr_bytes={result.stderr_bytes}")
+    typer.echo(f"stderr_unexpected_lines={result.stderr_unexpected_lines}")
     typer.echo(f"stderr_ok={_format_bool(result.stderr_ok)}")
     typer.echo(f"exit_code_checked={_format_bool(result.exit_code_checked)}")
     typer.echo(f"exit_code_exists={_format_bool(result.exit_code_exists)}")

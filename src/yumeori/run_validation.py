@@ -7,15 +7,25 @@ from yumeori.log_summary import LogSummary, summarize_log
 
 
 @dataclass(frozen=True, slots=True)
+class RequiredKindValidation:
+    kind: str
+    count: int
+    ok: bool
+
+
+@dataclass(frozen=True, slots=True)
 class RunValidationResult:
     summary: LogSummary
     expected_ticks: int
     require_spontaneous_recall: bool
     ticks_ok: bool
     spontaneous_recall_ok: bool
+    required_kinds: tuple[RequiredKindValidation, ...] = ()
+    required_kinds_ok: bool = True
     stderr_checked: bool = False
     stderr_exists: bool = False
     stderr_bytes: int = 0
+    stderr_unexpected_lines: int = 0
     stderr_ok: bool = True
     exit_code_checked: bool = False
     exit_code_exists: bool = False
@@ -24,14 +34,22 @@ class RunValidationResult:
 
     @property
     def ok(self) -> bool:
-        return self.ticks_ok and self.spontaneous_recall_ok and self.stderr_ok and self.exit_code_ok
+        return (
+            self.ticks_ok
+            and self.spontaneous_recall_ok
+            and self.required_kinds_ok
+            and self.stderr_ok
+            and self.exit_code_ok
+        )
 
 
 def validate_run(
     log_dir: Path | str,
     expected_ticks: int,
     require_spontaneous_recall: bool = True,
+    required_kinds: tuple[str, ...] = (),
     stderr_path: Path | str | None = None,
+    allowed_stderr_substrings: tuple[str, ...] = (),
     exit_code_path: Path | str | None = None,
     require_exit_code: bool = False,
 ) -> RunValidationResult:
@@ -40,7 +58,9 @@ def validate_run(
         summary=summary,
         expected_ticks=expected_ticks,
         require_spontaneous_recall=require_spontaneous_recall,
+        required_kinds=required_kinds,
         stderr_path=stderr_path,
+        allowed_stderr_substrings=allowed_stderr_substrings,
         exit_code_path=exit_code_path,
         require_exit_code=require_exit_code,
     )
@@ -51,14 +71,17 @@ def validate_summary(
     summary: LogSummary,
     expected_ticks: int,
     require_spontaneous_recall: bool = True,
+    required_kinds: tuple[str, ...] = (),
     stderr_path: Path | str | None = None,
+    allowed_stderr_substrings: tuple[str, ...] = (),
     exit_code_path: Path | str | None = None,
     require_exit_code: bool = False,
 ) -> RunValidationResult:
     spontaneous_recall_ok = (
         summary.spontaneous_recall_events > 0 if require_spontaneous_recall else True
     )
-    stderr_result = _validate_stderr(stderr_path)
+    kind_results = _validate_required_kinds(summary, required_kinds)
+    stderr_result = _validate_stderr(stderr_path, allowed_stderr_substrings)
     exit_code_result = _validate_exit_code(exit_code_path, require_exit_code)
     return RunValidationResult(
         summary=summary,
@@ -66,9 +89,12 @@ def validate_summary(
         require_spontaneous_recall=require_spontaneous_recall,
         ticks_ok=summary.tick_events >= expected_ticks,
         spontaneous_recall_ok=spontaneous_recall_ok,
+        required_kinds=kind_results,
+        required_kinds_ok=all(result.ok for result in kind_results),
         stderr_checked=stderr_result.checked,
         stderr_exists=stderr_result.exists,
         stderr_bytes=stderr_result.byte_count,
+        stderr_unexpected_lines=stderr_result.unexpected_lines,
         stderr_ok=stderr_result.ok,
         exit_code_checked=exit_code_result.checked,
         exit_code_exists=exit_code_result.exists,
@@ -82,6 +108,7 @@ class _StderrValidation:
     checked: bool
     exists: bool
     byte_count: int
+    unexpected_lines: int
     ok: bool
 
 
@@ -93,19 +120,61 @@ class _ExitCodeValidation:
     ok: bool
 
 
-def _validate_stderr(stderr_path: Path | str | None) -> _StderrValidation:
+def _validate_required_kinds(
+    summary: LogSummary,
+    required_kinds: tuple[str, ...],
+) -> tuple[RequiredKindValidation, ...]:
+    results: list[RequiredKindValidation] = []
+    for kind in required_kinds:
+        count = summary.kind_counts.get(kind, 0)
+        results.append(RequiredKindValidation(kind=kind, count=count, ok=count > 0))
+    return tuple(results)
+
+
+def _validate_stderr(
+    stderr_path: Path | str | None,
+    allowed_substrings: tuple[str, ...],
+) -> _StderrValidation:
     if stderr_path is None:
-        return _StderrValidation(checked=False, exists=False, byte_count=0, ok=True)
+        return _StderrValidation(
+            checked=False,
+            exists=False,
+            byte_count=0,
+            unexpected_lines=0,
+            ok=True,
+        )
     path = Path(stderr_path)
     if not path.exists():
-        return _StderrValidation(checked=True, exists=False, byte_count=0, ok=False)
+        return _StderrValidation(
+            checked=True,
+            exists=False,
+            byte_count=0,
+            unexpected_lines=0,
+            ok=False,
+        )
     byte_count = path.stat().st_size
+    unexpected_lines = _count_unexpected_stderr_lines(path, allowed_substrings)
     return _StderrValidation(
         checked=True,
         exists=True,
         byte_count=byte_count,
-        ok=byte_count == 0,
+        unexpected_lines=unexpected_lines,
+        ok=byte_count == 0 or unexpected_lines == 0,
     )
+
+
+def _count_unexpected_stderr_lines(
+    path: Path,
+    allowed_substrings: tuple[str, ...],
+) -> int:
+    if not allowed_substrings:
+        return 1 if path.stat().st_size > 0 else 0
+    unexpected = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped and not any(allowed in stripped for allowed in allowed_substrings):
+            unexpected += 1
+    return unexpected
 
 
 def _validate_exit_code(
