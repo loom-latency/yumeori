@@ -4,17 +4,21 @@ import random
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
-from yumeori.embeddings import ToyEmbedding
+from yumeori.embeddings import SentenceTransformerEmbedding, ToyEmbedding
 from yumeori.ethics_control import EthicsControl
-from yumeori.indexes import NumpyLinearSearch
-from yumeori.memory_store import MemoryStore, MemoryStoreConfig
+from yumeori.indexes import FaissIndex, NumpyLinearSearch
+from yumeori.memory_store import EmbeddingProvider, MemoryStore, MemoryStoreConfig, VectorIndex
 from yumeori.models import SubstrateState
 from yumeori.observation_logger import JsonlObservationLogger
 from yumeori.recursion_layer import RecursionLayer
 from yumeori.runtime import YumeoriRuntime
 from yumeori.structure_observer import StructureObserver, StructureObserverConfig
 from yumeori.substrate_loop import SimpleSubstrateLoop
+
+EmbeddingBackend = Literal["toy", "sentence-transformer"]
+DEFAULT_SENTENCE_TRANSFORMER_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,11 +31,13 @@ class RuntimeFactoryConfig:
     enable_recursion_layer: bool = False
     enable_structure_observer: bool = False
     structure_subsample: int = 100
+    embedding_backend: EmbeddingBackend = "toy"
+    embedding_model: str = DEFAULT_SENTENCE_TRANSFORMER_MODEL
+    embedding_device: str | None = None
 
 
 def build_runtime(config: RuntimeFactoryConfig) -> YumeoriRuntime:
-    embedding = ToyEmbedding()
-    index = NumpyLinearSearch(embedding.dim)
+    embedding, index = _build_memory_components(config)
     rng = random.Random(config.rng_seed) if config.rng_seed is not None else None
     memory_store = MemoryStore(
         embedding=embedding,
@@ -52,6 +58,20 @@ def build_runtime(config: RuntimeFactoryConfig) -> YumeoriRuntime:
             else None
         ),
     )
+
+
+def _build_memory_components(
+    config: RuntimeFactoryConfig,
+) -> tuple[EmbeddingProvider, VectorIndex]:
+    if config.embedding_backend == "toy":
+        embedding = ToyEmbedding()
+        return embedding, NumpyLinearSearch(embedding.dim)
+
+    embedding = SentenceTransformerEmbedding(
+        model_name_or_path=config.embedding_model,
+        device=config.embedding_device,
+    )
+    return embedding, FaissIndex(embedding.dim)
 
 
 def _seed_state() -> SubstrateState:

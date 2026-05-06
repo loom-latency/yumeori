@@ -129,6 +129,26 @@ def test_runはseed_memoryからspontaneous_recallをlogに書く() -> None:
     assert '"kind":"spontaneous_recall"' in (log_dir / "2026-01.jsonl").read_text(encoding="utf-8")
 
 
+def test_runは未知のembedding_backendを拒否する() -> None:
+    log_dir = Path("test-output") / f"cli-embedding-backend-{uuid4().hex}"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--log-dir",
+            str(log_dir),
+            "--ticks",
+            "1",
+            "--embedding-backend",
+            "unknown",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "embedding-backend must be toy or sentence-transformer" in result.output
+
+
 def test_summarizeはlogの主要件数を表示する() -> None:
     log_dir = Path("test-output") / f"cli-summary-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)

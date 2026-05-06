@@ -13,7 +13,12 @@ from yumeori.observation_db import DuckDbObservationView
 from yumeori.recursion_probe import run_recursion_probe
 from yumeori.run_validation import validate_run
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
-from yumeori.runtime_factory import RuntimeFactoryConfig, build_runtime
+from yumeori.runtime_factory import (
+    DEFAULT_SENTENCE_TRANSFORMER_MODEL,
+    EmbeddingBackend,
+    RuntimeFactoryConfig,
+    build_runtime,
+)
 from yumeori.structure_probe import run_structure_probe
 
 app = typer.Typer(help="Yumeori runtime CLI")
@@ -88,6 +93,21 @@ def run(
         int,
         typer.Option("--structure-subsample", min=1, help="structure_observer の間引き率。"),
     ] = 100,
+    embedding_backend: Annotated[
+        str,
+        typer.Option(
+            "--embedding-backend",
+            help="memory_store の embedding/index backend。toy または sentence-transformer。",
+        ),
+    ] = "toy",
+    embedding_model: Annotated[
+        str,
+        typer.Option("--embedding-model", help="sentence-transformer backend の model 名。"),
+    ] = DEFAULT_SENTENCE_TRANSFORMER_MODEL,
+    embedding_device: Annotated[
+        str | None,
+        typer.Option("--embedding-device", help="sentence-transformer backend の device。"),
+    ] = None,
 ) -> None:
     start = _parse_timestamp(timestamp)
     runtime = build_runtime(
@@ -100,6 +120,9 @@ def run(
             enable_recursion_layer=recursion_layer,
             enable_structure_observer=structure_observer,
             structure_subsample=structure_subsample,
+            embedding_backend=_parse_embedding_backend(embedding_backend),
+            embedding_model=embedding_model,
+            embedding_device=embedding_device,
         )
     )
     if real_time:
@@ -337,6 +360,13 @@ def _parse_timestamp(value: str | None) -> datetime:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return parsed.replace(tzinfo=UTC)
     return parsed
+
+
+def _parse_embedding_backend(value: str) -> EmbeddingBackend:
+    if value == "toy" or value == "sentence-transformer":
+        return value
+    msg = "embedding-backend must be toy or sentence-transformer"
+    raise typer.BadParameter(msg)
 
 
 def _format_timestamp(value: datetime | None) -> str:
