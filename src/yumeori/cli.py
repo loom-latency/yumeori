@@ -10,6 +10,7 @@ import typer
 from yumeori.ablation import compare_ablation_results, run_ablation_suite
 from yumeori.log_summary import summarize_log
 from yumeori.observation_db import DuckDbObservationView
+from yumeori.recursion_probe import run_recursion_probe
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
 from yumeori.runtime_factory import RuntimeFactoryConfig, build_runtime
 
@@ -202,6 +203,32 @@ def ablation_smoke(
             f"structure_observation={row.structure_observation_events} "
             f"structure_observation_delta={row.structure_observation_delta}"
         )
+
+
+@app.command("recursion-probe")
+def recursion_probe(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="recursion probe の観察ログ directory。"),
+    ] = Path("observations/recursion-probe"),
+    tick_seconds: Annotated[
+        float,
+        typer.Option("--tick-seconds", min=0.001, help="probe step 間隔の秒数。"),
+    ] = 10.0,
+    timestamp: Annotated[
+        str | None,
+        typer.Option("--timestamp", help="ISO 8601 timestamp。未指定なら現在時刻。"),
+    ] = None,
+) -> None:
+    result = run_recursion_probe(
+        log_dir=log_dir,
+        start=_parse_timestamp(timestamp),
+        tick_seconds=tick_seconds,
+    )
+    typer.echo(f"events_total={result.event_count}")
+    typer.echo(f"quiet={result.quiet_count}")
+    typer.echo(f"deepen={result.deepen_count}")
+    typer.echo(f"thin={result.thin_count}")
 
 
 def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:
