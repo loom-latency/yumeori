@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from yumeori.ablation import run_ablation_suite
+from yumeori.ablation import compare_ablation_results, run_ablation_suite
 from yumeori.log_summary import summarize_log
 from yumeori.observation_db import DuckDbObservationView
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
@@ -191,13 +191,16 @@ def ablation_smoke(
         rng_seed=rng_seed,
         structure_subsample=structure_subsample,
     )
-    for result in results:
+    for row in compare_ablation_results(results):
         typer.echo(
-            f"variant={result.variant.name} "
-            f"events_total={result.summary.total_events} "
-            f"spontaneous_recall={result.summary.spontaneous_recall_events} "
-            f"recursion_step={result.summary.recursion_step_events} "
-            f"structure_observation={result.summary.structure_observation_events}"
+            f"variant={row.variant_name} "
+            f"events_total={row.events_total} "
+            f"spontaneous_recall={row.spontaneous_recall_events} "
+            f"spontaneous_recall_delta={row.spontaneous_recall_delta} "
+            f"recursion_step={row.recursion_step_events} "
+            f"recursion_step_delta={row.recursion_step_delta} "
+            f"structure_observation={row.structure_observation_events} "
+            f"structure_observation_delta={row.structure_observation_delta}"
         )
 
 

@@ -23,6 +23,18 @@ class AblationResult:
     summary: LogSummary
 
 
+@dataclass(frozen=True, slots=True)
+class AblationComparisonRow:
+    variant_name: str
+    events_total: int
+    spontaneous_recall_events: int
+    recursion_step_events: int
+    structure_observation_events: int
+    spontaneous_recall_delta: int
+    recursion_step_delta: int
+    structure_observation_delta: int
+
+
 DEFAULT_VARIANTS: tuple[AblationVariant, ...] = (
     AblationVariant(
         name="full_toy",
@@ -87,3 +99,41 @@ def run_ablation_suite(
             )
         )
     return results
+
+
+def compare_ablation_results(
+    results: list[AblationResult],
+    reference_name: str = "full_toy",
+) -> list[AblationComparisonRow]:
+    reference = _find_reference(results, reference_name)
+    rows: list[AblationComparisonRow] = []
+    for result in results:
+        rows.append(
+            AblationComparisonRow(
+                variant_name=result.variant.name,
+                events_total=result.summary.total_events,
+                spontaneous_recall_events=result.summary.spontaneous_recall_events,
+                recursion_step_events=result.summary.recursion_step_events,
+                structure_observation_events=result.summary.structure_observation_events,
+                spontaneous_recall_delta=(
+                    result.summary.spontaneous_recall_events
+                    - reference.summary.spontaneous_recall_events
+                ),
+                recursion_step_delta=(
+                    result.summary.recursion_step_events - reference.summary.recursion_step_events
+                ),
+                structure_observation_delta=(
+                    result.summary.structure_observation_events
+                    - reference.summary.structure_observation_events
+                ),
+            )
+        )
+    return rows
+
+
+def _find_reference(results: list[AblationResult], reference_name: str) -> AblationResult:
+    for result in results:
+        if result.variant.name == reference_name:
+            return result
+    msg = f"reference ablation variant was not found: {reference_name}"
+    raise ValueError(msg)
