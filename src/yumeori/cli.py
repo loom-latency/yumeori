@@ -171,6 +171,8 @@ def summarize(
     typer.echo(f"spontaneous_recall={summary.spontaneous_recall_events}")
     typer.echo(f"recursion_step={summary.recursion_step_events}")
     typer.echo(f"structure_observation={summary.structure_observation_events}")
+    typer.echo(f"report_event={summary.report_event_events}")
+    typer.echo(f"report_error={summary.report_error_events}")
     typer.echo(f"review_state_change={summary.review_state_change_events}")
     typer.echo(f"first_timestamp={_format_timestamp(summary.first_timestamp)}")
     typer.echo(f"last_timestamp={_format_timestamp(summary.last_timestamp)}")

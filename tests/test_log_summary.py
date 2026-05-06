@@ -32,14 +32,26 @@ def test_summarize_eventsは主要event数を数える() -> None:
         kind="structure_observation",
         timestamp=datetime(2026, 1, 1, 0, 0, 40, tzinfo=UTC),
     )
+    sixth = make_event(
+        source="report",
+        kind="report_event",
+        timestamp=datetime(2026, 1, 1, 0, 0, 50, tzinfo=UTC),
+    )
+    seventh = make_event(
+        source="report",
+        kind="report_error",
+        timestamp=datetime(2026, 1, 1, 0, 1, 0, tzinfo=UTC),
+    )
 
-    summary = summarize_events([first, second, third, fourth, fifth])
+    summary = summarize_events([first, second, third, fourth, fifth, sixth, seventh])
 
-    assert summary.total_events == 5
+    assert summary.total_events == 7
     assert summary.tick_events == 1
     assert summary.memory_decay_events == 1
     assert summary.spontaneous_recall_events == 1
     assert summary.recursion_step_events == 1
     assert summary.structure_observation_events == 1
+    assert summary.report_event_events == 1
+    assert summary.report_error_events == 1
     assert summary.first_timestamp == datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
-    assert summary.last_timestamp == datetime(2026, 1, 1, 0, 0, 40, tzinfo=UTC)
+    assert summary.last_timestamp == datetime(2026, 1, 1, 0, 1, 0, tzinfo=UTC)
