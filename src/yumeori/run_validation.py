@@ -142,6 +142,12 @@ def validate_run(
     require_exit_code: bool = False,
 ) -> RunValidationResult:
     summary = summarize_log(log_dir)
+    resolved_stderr_path = _resolve_stderr_path(log_dir, stderr_path)
+    resolved_exit_code_path = _resolve_exit_code_path(
+        log_dir=log_dir,
+        exit_code_path=exit_code_path,
+        require_exit_code=require_exit_code,
+    )
     return validate_summary(
         summary=summary,
         expected_ticks=expected_ticks,
@@ -149,9 +155,9 @@ def validate_run(
         required_kinds=required_kinds,
         forbidden_kinds=forbidden_kinds,
         min_kind_counts=min_kind_counts,
-        stderr_path=stderr_path,
+        stderr_path=resolved_stderr_path,
         allowed_stderr_substrings=allowed_stderr_substrings,
-        exit_code_path=exit_code_path,
+        exit_code_path=resolved_exit_code_path,
         require_exit_code=require_exit_code,
     )
 
@@ -216,6 +222,32 @@ class _ExitCodeValidation:
     exists: bool
     exit_code: int | None
     ok: bool
+
+
+def _resolve_stderr_path(
+    log_dir: Path | str,
+    stderr_path: Path | str | None,
+) -> Path | str | None:
+    if stderr_path is not None:
+        return stderr_path
+    candidate = Path(log_dir) / "stderr.log"
+    if candidate.exists():
+        return candidate
+    return None
+
+
+def _resolve_exit_code_path(
+    *,
+    log_dir: Path | str,
+    exit_code_path: Path | str | None,
+    require_exit_code: bool,
+) -> Path | str | None:
+    if exit_code_path is not None:
+        return exit_code_path
+    candidate = Path(log_dir) / "exit-code.txt"
+    if require_exit_code or candidate.exists():
+        return candidate
+    return None
 
 
 def _validate_required_kinds(

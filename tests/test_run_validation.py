@@ -475,6 +475,114 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
     assert "min_kind_count=report_event min_count=9 count=1 ok=false" in result.stdout
 
 
+def test_validate_runコマンドは既定stderr_logを検証する() -> None:
+    log_dir = Path("test-output") / f"validate-run-default-stderr-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    (log_dir / "stderr.log").write_text("error", encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "stderr_checked=true" in result.stdout
+    assert "stderr_ok=false" in result.stdout
+
+
+def test_validate_runコマンドは既定exit_codeを検証する() -> None:
+    log_dir = Path("test-output") / f"validate-run-default-exit-code-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    (log_dir / "exit-code.txt").write_text("0", encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "exit_code_checked=true" in result.stdout
+    assert "exit_code=0" in result.stdout
+
+
+def test_validate_runコマンドはrequire_exit_code指定時に既定パス欠落で失敗する() -> None:
+    log_dir = Path("test-output") / f"validate-run-missing-default-exit-code-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--require-exit-code",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "exit_code_checked=true" in result.stdout
+    assert "exit_code_exists=false" in result.stdout
+
+
 def test_validate_runコマンドはstderrとexit_codeも検証する() -> None:
     root_dir = Path("test-output") / f"validate-run-artifacts-{uuid4().hex}"
     log_dir = root_dir / "logs"
