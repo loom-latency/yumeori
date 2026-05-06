@@ -50,6 +50,13 @@ class ScoredMemory:
     score: float
 
 
+@dataclass(frozen=True, slots=True)
+class MemoryIndexRebuild:
+    entry_count: int
+    index_count: int
+    embedding_dimensions: int
+
+
 class MemoryStore:
     def __init__(
         self,
@@ -116,6 +123,21 @@ class MemoryStore:
         return [
             self._entries[entry_id] for entry_id, _score in results if entry_id in self._entries
         ]
+
+    def rebuild_index(
+        self,
+        embedding: EmbeddingProvider,
+        index: VectorIndex,
+    ) -> MemoryIndexRebuild:
+        for entry in self._entries.values():
+            index.add(embedding.embed(entry.content), entry.entry_id)
+        self._embedding = embedding
+        self._index = index
+        return MemoryIndexRebuild(
+            entry_count=len(self._entries),
+            index_count=index.count,
+            embedding_dimensions=embedding.dim,
+        )
 
     def spontaneous_retrieve(self, state: SubstrateState, now: datetime) -> MemoryEntry | None:
         if not self._entries or self._rng.random() > self._config.spontaneous_rate:

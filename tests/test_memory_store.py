@@ -55,3 +55,20 @@ def test_retrieveは類似するmemoryを返す() -> None:
     results = store.retrieve("maintenance pressure", 1)
 
     assert results[0].entry_id == entry.entry_id
+
+
+def test_rebuild_indexは既存memoryを新しいindexへ再投入する() -> None:
+    embedding = ToyEmbedding()
+    store = MemoryStore(embedding, NumpyLinearSearch(embedding.dim))
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    entry = store.write("quiet maintenance pressure", _state(), now)
+    new_embedding = ToyEmbedding()
+    new_index = NumpyLinearSearch(new_embedding.dim)
+
+    rebuild = store.rebuild_index(new_embedding, new_index)
+    results = store.retrieve("maintenance pressure", 1)
+
+    assert rebuild.entry_count == 1
+    assert rebuild.index_count == 1
+    assert rebuild.embedding_dimensions == new_embedding.dim
+    assert results[0].entry_id == entry.entry_id
