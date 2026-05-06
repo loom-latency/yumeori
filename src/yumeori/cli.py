@@ -216,6 +216,17 @@ def validate_run_command(
             help="最低件数を要求する event kind。形式は kind=count。複数指定可。",
         ),
     ] = None,
+    stdout_path: Annotated[
+        Path | None,
+        typer.Option("--stdout-path", help="stdout log file。指定時は必要な文字列を検証する。"),
+    ] = None,
+    required_stdout_substring: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--require-stdout-substring",
+            help="stdout に必要な文字列。複数指定可。",
+        ),
+    ] = None,
     stderr_path: Annotated[
         Path | None,
         typer.Option("--stderr-path", help="stderr log file。指定時は空であることを検証する。"),
@@ -266,6 +277,8 @@ def validate_run_command(
         min_kind_counts=tuple(
             _parse_kind_count_requirement(value) for value in (min_kind_count or ())
         ),
+        stdout_path=stdout_path,
+        required_stdout_substrings=tuple(required_stdout_substring or ()),
         stderr_path=stderr_path,
         allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
         exit_code_path=exit_code_path,
@@ -303,6 +316,7 @@ def validate_run_command(
             f"count={kind_result.count} "
             f"ok={_format_bool(kind_result.ok)}"
         )
+    _echo_stdout_validation(result)
     typer.echo(f"stderr_checked={_format_bool(result.stderr_checked)}")
     typer.echo(f"stderr_exists={_format_bool(result.stderr_exists)}")
     typer.echo(f"stderr_bytes={result.stderr_bytes}")
@@ -333,6 +347,17 @@ def validate_profile_command(
         Path | None,
         typer.Option("--stderr-path", help="stderr log file。指定時は空であることを検証する。"),
     ] = None,
+    stdout_path: Annotated[
+        Path | None,
+        typer.Option("--stdout-path", help="stdout log file。指定時は必要な文字列を検証する。"),
+    ] = None,
+    required_stdout_substring: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--require-stdout-substring",
+            help="stdout に必要な文字列。複数指定可。",
+        ),
+    ] = None,
     allowed_stderr_substring: Annotated[
         list[str] | None,
         typer.Option(
@@ -362,6 +387,8 @@ def validate_profile_command(
         result = validate_profile(
             log_dir=log_dir,
             profile_name=profile,
+            stdout_path=stdout_path,
+            required_stdout_substrings=tuple(required_stdout_substring or ()),
             stderr_path=stderr_path,
             allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
             exit_code_path=exit_code_path,
@@ -637,6 +664,7 @@ def _echo_run_validation_result(result: RunValidationResult) -> None:
             f"count={kind_result.count} "
             f"ok={_format_bool(kind_result.ok)}"
         )
+    _echo_stdout_validation(result)
     typer.echo(f"stderr_checked={_format_bool(result.stderr_checked)}")
     typer.echo(f"stderr_exists={_format_bool(result.stderr_exists)}")
     typer.echo(f"stderr_bytes={result.stderr_bytes}")
@@ -656,6 +684,16 @@ def _echo_elapsed_validation(result: RunValidationResult) -> None:
     typer.echo(f"elapsed_seconds={_format_optional_float(result.elapsed.elapsed_seconds)}")
     typer.echo(f"min_elapsed_seconds={_format_optional_float(result.elapsed.min_seconds)}")
     typer.echo(f"elapsed_ok={_format_bool(result.elapsed.ok)}")
+
+
+def _echo_stdout_validation(result: RunValidationResult) -> None:
+    typer.echo(f"stdout_checked={_format_bool(result.stdout.checked)}")
+    typer.echo(f"stdout_exists={_format_bool(result.stdout.exists)}")
+    typer.echo(f"stdout_bytes={result.stdout.byte_count}")
+    typer.echo(f"stdout_ok={_format_bool(result.stdout.ok)}")
+    typer.echo(f"stdout_missing_substrings={len(result.stdout.missing_substrings)}")
+    for missing in result.stdout.missing_substrings:
+        typer.echo(f"stdout_missing_substring={missing}")
 
 
 def _echo_preflight_validation(result: RunValidationResult) -> None:

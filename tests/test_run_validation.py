@@ -366,6 +366,88 @@ def test_validate_runコマンドは実経過秒数を表示する() -> None:
     assert "elapsed_ok=false" in result.stdout
 
 
+def test_validate_runコマンドはstdout文字列を検証する() -> None:
+    log_dir = Path("test-output") / f"validate-run-stdout-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    (log_dir / "stdout.log").write_text(
+        "1 ticks completed\nreview_state=active\n",
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--require-stdout-substring",
+            "1 ticks completed",
+            "--require-stdout-substring",
+            "review_state=active",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "stdout_checked=true" in result.stdout
+    assert "stdout_ok=true" in result.stdout
+
+
+def test_validate_runコマンドはstdout文字列欠落で失敗する() -> None:
+    log_dir = Path("test-output") / f"validate-run-stdout-missing-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    (log_dir / "stdout.log").write_text("1 ticks completed\n", encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--require-stdout-substring",
+            "review_state=active",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "stdout_ok=false" in result.stdout
+    assert "stdout_missing_substrings=1" in result.stdout
+    assert "stdout_missing_substring=review_state=active" in result.stdout
+
+
 def test_validate_runコマンドは必須kindを表示する() -> None:
     log_dir = Path("test-output") / f"validate-run-kind-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)
@@ -505,6 +587,10 @@ def test_get_run_validation_profileはphase1c条件を返す() -> None:
     assert profile.min_elapsed_seconds == 86300.0
     assert profile.require_exit_code is True
     assert profile.forbidden_kinds == ("report_error", "review_state_change")
+    assert profile.required_stdout_substrings == (
+        "8640 ticks completed",
+        "review_state=active",
+    )
     assert ("report_event", 9) in profile.min_kind_counts
     assert (
         "Warning: You are sending unauthenticated requests" in profile.allowed_stderr_substrings[0]
@@ -562,6 +648,10 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
         ),
         encoding="utf-8",
     )
+    (log_dir / "stdout.log").write_text(
+        "8640 ticks completed\nreview_state=active\n",
+        encoding="utf-8",
+    )
     runner = CliRunner()
 
     result = runner.invoke(
@@ -580,6 +670,8 @@ def test_validate_profileコマンドはphase1c条件を表示する() -> None:
     assert "expected_ticks=8640" in result.stdout
     assert "elapsed_checked=true" in result.stdout
     assert "elapsed_ok=false" in result.stdout
+    assert "stdout_checked=true" in result.stdout
+    assert "stdout_ok=true" in result.stdout
     assert "exit_code_checked=true" in result.stdout
     assert "exit_code_exists=false" in result.stdout
     assert "forbidden_kind=report_error count=0 ok=true" in result.stdout
