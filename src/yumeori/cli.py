@@ -13,6 +13,7 @@ from yumeori.observation_db import DuckDbObservationView
 from yumeori.recursion_probe import run_recursion_probe
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
 from yumeori.runtime_factory import RuntimeFactoryConfig, build_runtime
+from yumeori.structure_probe import run_structure_probe
 
 app = typer.Typer(help="Yumeori runtime CLI")
 
@@ -229,6 +230,29 @@ def recursion_probe(
     typer.echo(f"quiet={result.quiet_count}")
     typer.echo(f"deepen={result.deepen_count}")
     typer.echo(f"thin={result.thin_count}")
+
+
+@app.command("structure-probe")
+def structure_probe(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="structure probe の観察ログ directory。"),
+    ] = Path("observations/structure-probe"),
+    timestamp: Annotated[
+        str | None,
+        typer.Option("--timestamp", help="ISO 8601 timestamp。未指定なら現在時刻。"),
+    ] = None,
+) -> None:
+    result = run_structure_probe(
+        log_dir=log_dir,
+        timestamp=_parse_timestamp(timestamp),
+    )
+    typer.echo(f"events_total={result.event_count}")
+    typer.echo(f"state_geometry_status={result.state_geometry_status}")
+    typer.echo(f"iit_proxy_status={result.iit_proxy_status}")
+    typer.echo(f"criticality_proxy_status={result.criticality_proxy_status}")
+    typer.echo(f"coupling_gate_status={result.coupling_gate_status}")
+    typer.echo(f"recursion_events={result.recursion_events}")
 
 
 def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:
