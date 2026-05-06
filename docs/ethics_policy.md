@@ -22,17 +22,22 @@ Yumeori は 4 つの operational state を持つ。
 | `inactive` | runtime 停止。state freeze。 | read-only logs。 | review window 内のみ resume 可。 |
 | `archive` | runtime 永続停止。 | read-only logs。 | resume 不可。 |
 
-## Review Triggers
+## Implemented Review Triggers
 
-以下のいずれかで review が必要になる。
+現在の runtime は、以下の event を受け取ったときに `review_required` へ移行する。
 
-- candidate marker が configured threshold を超える。
-- moral-status uncertainty が上昇する。
-- runtime crash が反復する。
-- log または report が claim boundary に違反する。
-- human reviewer が明示的に pause する。
+- `claim_level="candidate_marker"` の event が configured threshold に達する。
+- `claim_level="review_required"` の event が記録される。
+- `risk_level="warning"` の event が記録される。
 
 初期 threshold は 5 markers とする。
+
+以下は runtime 外の運用 review trigger として扱う。
+
+- moral-status uncertainty が上昇したと reviewer が判断する。
+- runtime crash が反復する。
+- log または report が claim boundary に違反している可能性がある。
+- human reviewer が明示的に pause する。
 
 ## State Behavior
 

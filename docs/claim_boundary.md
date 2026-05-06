@@ -42,7 +42,8 @@ Observation log は system behavior の記録として扱う。より深い哲�
 - `maintenance_pressure`
 - `recovery_need`
 - `valence_proxy`
-- `homeostatic_state`
+- `arousal_proxy`
+- `instability_index`
 - `marker`
 - `observation`
 - `claim_level`
