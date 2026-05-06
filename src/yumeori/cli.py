@@ -14,8 +14,10 @@ from yumeori.recursion_probe import run_recursion_probe
 from yumeori.run_validation import validate_run
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
 from yumeori.runtime_factory import (
+    DEFAULT_OLLAMA_REPORT_MODEL,
     DEFAULT_SENTENCE_TRANSFORMER_MODEL,
     EmbeddingBackend,
+    ReportBackend,
     RuntimeFactoryConfig,
     build_runtime,
 )
@@ -108,6 +110,22 @@ def run(
         str | None,
         typer.Option("--embedding-device", help="sentence-transformer backend の device。"),
     ] = None,
+    report_layer: Annotated[
+        str,
+        typer.Option("--report-layer", help="report_layer backend。null または ollama。"),
+    ] = "null",
+    report_interval_ticks: Annotated[
+        int,
+        typer.Option("--report-interval-ticks", min=1, help="report_event を作る tick 間隔。"),
+    ] = 1000,
+    report_model: Annotated[
+        str,
+        typer.Option("--report-model", help="ollama report_layer の local model 名。"),
+    ] = DEFAULT_OLLAMA_REPORT_MODEL,
+    report_num_predict: Annotated[
+        int,
+        typer.Option("--report-num-predict", min=1, help="report_layer の最大生成 token 数。"),
+    ] = 256,
 ) -> None:
     start = _parse_timestamp(timestamp)
     runtime = build_runtime(
@@ -123,6 +141,10 @@ def run(
             embedding_backend=_parse_embedding_backend(embedding_backend),
             embedding_model=embedding_model,
             embedding_device=embedding_device,
+            report_backend=_parse_report_backend(report_layer),
+            report_interval_ticks=report_interval_ticks,
+            report_model=report_model,
+            report_num_predict=report_num_predict,
         )
     )
     if real_time:
@@ -387,6 +409,13 @@ def _parse_embedding_backend(value: str) -> EmbeddingBackend:
     if value == "toy" or value == "sentence-transformer":
         return value
     msg = "embedding-backend must be toy or sentence-transformer"
+    raise typer.BadParameter(msg)
+
+
+def _parse_report_backend(value: str) -> ReportBackend:
+    if value == "null" or value == "ollama":
+        return value
+    msg = "report-layer must be null or ollama"
     raise typer.BadParameter(msg)
 
 

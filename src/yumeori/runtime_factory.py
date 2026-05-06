@@ -13,12 +13,15 @@ from yumeori.memory_store import EmbeddingProvider, MemoryStore, MemoryStoreConf
 from yumeori.models import SubstrateState
 from yumeori.observation_logger import JsonlObservationLogger
 from yumeori.recursion_layer import RecursionLayer
+from yumeori.report_layer import OllamaReportConfig, OllamaReportLayer, ReportLayer
 from yumeori.runtime import YumeoriRuntime
 from yumeori.structure_observer import StructureObserver, StructureObserverConfig
 from yumeori.substrate_loop import SimpleSubstrateLoop
 
 EmbeddingBackend = Literal["toy", "sentence-transformer"]
+ReportBackend = Literal["null", "ollama"]
 DEFAULT_SENTENCE_TRANSFORMER_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+DEFAULT_OLLAMA_REPORT_MODEL = "phi3:mini"
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +37,10 @@ class RuntimeFactoryConfig:
     embedding_backend: EmbeddingBackend = "toy"
     embedding_model: str = DEFAULT_SENTENCE_TRANSFORMER_MODEL
     embedding_device: str | None = None
+    report_backend: ReportBackend = "null"
+    report_model: str = DEFAULT_OLLAMA_REPORT_MODEL
+    report_interval_ticks: int = 1000
+    report_num_predict: int = 256
 
 
 def build_runtime(config: RuntimeFactoryConfig) -> YumeoriRuntime:
@@ -57,6 +64,8 @@ def build_runtime(config: RuntimeFactoryConfig) -> YumeoriRuntime:
             if config.enable_structure_observer
             else None
         ),
+        report_layer=_build_report_layer(config),
+        report_interval_ticks=config.report_interval_ticks,
     )
 
 
@@ -72,6 +81,18 @@ def _build_memory_components(
         device=config.embedding_device,
     )
     return embedding, FaissIndex(embedding.dim)
+
+
+def _build_report_layer(config: RuntimeFactoryConfig) -> ReportLayer | None:
+    if config.report_backend == "null":
+        return None
+
+    return OllamaReportLayer(
+        config=OllamaReportConfig(
+            model=config.report_model,
+            num_predict=config.report_num_predict,
+        )
+    )
 
 
 def _seed_state() -> SubstrateState:

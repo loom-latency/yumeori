@@ -149,6 +149,26 @@ def test_runは未知のembedding_backendを拒否する() -> None:
     assert "embedding-backend must be toy or sentence-transformer" in result.output
 
 
+def test_runは未知のreport_layerを拒否する() -> None:
+    log_dir = Path("test-output") / f"cli-report-layer-{uuid4().hex}"
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--log-dir",
+            str(log_dir),
+            "--ticks",
+            "1",
+            "--report-layer",
+            "unknown",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "report-layer must be null or ollama" in result.output
+
+
 def test_summarizeはlogの主要件数を表示する() -> None:
     log_dir = Path("test-output") / f"cli-summary-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)

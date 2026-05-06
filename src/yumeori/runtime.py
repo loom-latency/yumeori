@@ -8,6 +8,7 @@ from yumeori.ethics_control import EthicsControl
 from yumeori.events import make_event
 from yumeori.models import Event, RunState
 from yumeori.observation_logger import JsonlObservationLogger
+from yumeori.report_layer import ReportLayer
 from yumeori.substrate_loop import SimpleSubstrateLoop
 
 
@@ -33,12 +34,20 @@ class YumeoriRuntime:
         ethics_control: EthicsControl,
         recursion_layer: EventProcessor | None = None,
         structure_observer: EventObserver | None = None,
+        report_layer: ReportLayer | None = None,
+        report_interval_ticks: int = 1000,
     ) -> None:
+        if report_interval_ticks <= 0:
+            msg = "report_interval_ticks must be positive"
+            raise ValueError(msg)
         self._substrate_loop = substrate_loop
         self._logger = logger
         self._ethics_control = ethics_control
         self._recursion_layer = recursion_layer
         self._structure_observer = structure_observer
+        self._report_layer = report_layer
+        self._report_interval_ticks = report_interval_ticks
+        self._tick_index = 0
 
     def run_once(self, now: datetime) -> RuntimeResult:
         events = self._substrate_loop.tick(now)
@@ -46,6 +55,11 @@ class YumeoriRuntime:
             events.extend(self._recursion_layer.process(events, now))
         if self._structure_observer is not None:
             events.extend(self._structure_observer.observe(events, now))
+        if self._report_layer is not None and self._tick_index % self._report_interval_ticks == 0:
+            report_event = self._report_layer.report(_build_report_state(events, now))
+            if report_event is not None:
+                events.append(report_event)
+        self._tick_index += 1
 
         appended: list[Event] = []
         for event in events:
@@ -71,3 +85,8 @@ class YumeoriRuntime:
             result = self.run_once(now)
             events.extend(result.events)
         return RuntimeResult(events=events, review_state=self._ethics_control.state)
+
+
+def _build_report_state(events: list[Event], now: datetime) -> str:
+    kinds = ", ".join(event.kind for event in events)
+    return f"timestamp={now.isoformat()}; event_count={len(events)}; event_kinds={kinds}"
