@@ -10,6 +10,7 @@ import typer
 from yumeori.ablation import compare_ablation_results, run_ablation_suite
 from yumeori.log_summary import summarize_log
 from yumeori.observation_db import DuckDbObservationView
+from yumeori.ollama_preflight import check_ollama_preflight
 from yumeori.recursion_probe import run_recursion_probe
 from yumeori.report_probe import run_report_probe
 from yumeori.run_validation import validate_run
@@ -434,6 +435,26 @@ def report_probe(
     typer.echo(f"report_event={result.report_event_count}")
     typer.echo(f"report_error={result.report_error_count}")
     typer.echo(f"review_state={result.review_state}")
+
+
+@app.command("llm-preflight")
+def llm_preflight(
+    model: Annotated[
+        str,
+        typer.Option("--model", help="Ollama に導入済みであることを確認する model 名。"),
+    ] = DEFAULT_OLLAMA_REPORT_MODEL,
+) -> None:
+    result = check_ollama_preflight(model=model)
+    typer.echo(f"ok={_format_bool(result.ok)}")
+    typer.echo(f"server_ok={_format_bool(result.server_ok)}")
+    typer.echo(f"model={result.model}")
+    typer.echo(f"model_found={_format_bool(result.model_found)}")
+    typer.echo(f"installed_models_count={len(result.installed_models)}")
+    for installed_model in result.installed_models:
+        typer.echo(f"installed_model={installed_model}")
+    typer.echo(f"error_type={result.error_type or ''}")
+    if not result.ok:
+        raise typer.Exit(code=1)
 
 
 def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:

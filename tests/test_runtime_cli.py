@@ -6,11 +6,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from typer.testing import CliRunner
 
+import yumeori.cli as cli
 from yumeori.cli import app
 from yumeori.events import make_event
 from yumeori.observation_logger import JsonlObservationLogger
+from yumeori.ollama_preflight import OllamaPreflightResult
 
 
 def test_run_onceはtick_eventをlogに書く() -> None:
@@ -223,3 +226,31 @@ def test_report_probeはreport_event件数を表示する() -> None:
     assert "events_total=2" in result.stdout
     assert "report_event=1" in result.stdout
     assert "report_error=0" in result.stdout
+
+
+def test_llm_preflightはmodel状態を表示する(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_check_ollama_preflight(*, model: str) -> OllamaPreflightResult:
+        return OllamaPreflightResult(
+            model=model,
+            server_ok=True,
+            model_found=True,
+            installed_models=("phi3:mini",),
+        )
+
+    monkeypatch.setattr(cli, "check_ollama_preflight", fake_check_ollama_preflight)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "llm-preflight",
+            "--model",
+            "phi3:mini",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "ok=true" in result.stdout
+    assert "server_ok=true" in result.stdout
+    assert "model_found=true" in result.stdout
+    assert "installed_model=phi3:mini" in result.stdout
