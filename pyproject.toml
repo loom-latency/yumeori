@@ -23,6 +23,7 @@ heavy = [
     "networkx",
     "scipy",
     "sentence-transformers>=5",
+    "torch>=2.11",
 ]
 llm = [
     "ollama",
@@ -38,6 +39,14 @@ yumeori = "yumeori.cli:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/yumeori"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
