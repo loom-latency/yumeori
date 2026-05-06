@@ -172,6 +172,75 @@ def test_validate_summaryは禁止kindがあるとngになる() -> None:
     assert result.forbidden_kinds[0].count == 1
 
 
+def test_validate_summaryは最低kind件数を満たすとokになる() -> None:
+    summary = summarize_events(
+        [
+            make_event(
+                source="substrate",
+                kind="tick",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="memory",
+                kind="spontaneous_recall",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="report",
+                kind="report_event",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="report",
+                kind="report_event",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+        ]
+    )
+
+    result = validate_summary(
+        summary=summary,
+        expected_ticks=1,
+        min_kind_counts=(("report_event", 2),),
+    )
+
+    assert result.ok is True
+    assert result.min_kind_counts_ok is True
+    assert result.min_kind_counts[0].count == 2
+
+
+def test_validate_summaryは最低kind件数を満たさないとngになる() -> None:
+    summary = summarize_events(
+        [
+            make_event(
+                source="substrate",
+                kind="tick",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="memory",
+                kind="spontaneous_recall",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+            make_event(
+                source="report",
+                kind="report_event",
+                timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+            ),
+        ]
+    )
+
+    result = validate_summary(
+        summary=summary,
+        expected_ticks=1,
+        min_kind_counts=(("report_event", 2),),
+    )
+
+    assert result.ok is False
+    assert result.min_kind_counts_ok is False
+    assert result.min_kind_counts[0].count == 1
+
+
 def test_validate_runコマンドは条件を満たすlogで成功する() -> None:
     log_dir = Path("test-output") / f"validate-run-ok-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)
@@ -294,6 +363,50 @@ def test_validate_runコマンドは禁止kindを表示する() -> None:
     assert result.exit_code == 1
     assert "forbidden_kinds_ok=false" in result.stdout
     assert "forbidden_kind=report_error count=1 ok=false" in result.stdout
+
+
+def test_validate_runコマンドは最低kind件数を表示する() -> None:
+    log_dir = Path("test-output") / f"validate-run-min-kind-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="report",
+            kind="report_event",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--min-kind-count",
+            "report_event=2",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "min_kind_counts_ok=false" in result.stdout
+    assert "min_kind_count=report_event min_count=2 count=1 ok=false" in result.stdout
 
 
 def test_validate_runコマンドはstderrとexit_codeも検証する() -> None:

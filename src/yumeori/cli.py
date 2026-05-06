@@ -205,6 +205,13 @@ def validate_run_command(
         list[str] | None,
         typer.Option("--forbid-kind", help="出てはいけない event kind。複数指定可。"),
     ] = None,
+    min_kind_count: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--min-kind-count",
+            help="最低件数を要求する event kind。形式は kind=count。複数指定可。",
+        ),
+    ] = None,
     stderr_path: Annotated[
         Path | None,
         typer.Option("--stderr-path", help="stderr log file。指定時は空であることを検証する。"),
@@ -236,6 +243,9 @@ def validate_run_command(
         require_spontaneous_recall=require_spontaneous_recall,
         required_kinds=tuple(required_kind or ()),
         forbidden_kinds=tuple(forbidden_kind or ()),
+        min_kind_counts=tuple(
+            _parse_kind_count_requirement(value) for value in (min_kind_count or ())
+        ),
         stderr_path=stderr_path,
         allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
         exit_code_path=exit_code_path,
@@ -258,6 +268,14 @@ def validate_run_command(
     for kind_result in result.forbidden_kinds:
         typer.echo(
             f"forbidden_kind={kind_result.kind} "
+            f"count={kind_result.count} "
+            f"ok={_format_bool(kind_result.ok)}"
+        )
+    typer.echo(f"min_kind_counts_ok={_format_bool(result.min_kind_counts_ok)}")
+    for kind_result in result.min_kind_counts:
+        typer.echo(
+            f"min_kind_count={kind_result.kind} "
+            f"min_count={kind_result.min_count} "
             f"count={kind_result.count} "
             f"ok={_format_bool(kind_result.ok)}"
         )
@@ -489,6 +507,22 @@ def _parse_report_backend(value: str) -> ReportBackend:
         return value
     msg = "report-layer must be null or ollama"
     raise typer.BadParameter(msg)
+
+
+def _parse_kind_count_requirement(value: str) -> tuple[str, int]:
+    kind, separator, raw_count = value.partition("=")
+    if separator == "" or not kind:
+        msg = "min-kind-count must use kind=count"
+        raise typer.BadParameter(msg)
+    try:
+        min_count = int(raw_count)
+    except ValueError as exc:
+        msg = "min-kind-count count must be an integer"
+        raise typer.BadParameter(msg) from exc
+    if min_count <= 0:
+        msg = "min-kind-count count must be positive"
+        raise typer.BadParameter(msg)
+    return kind, min_count
 
 
 def _format_timestamp(value: datetime | None) -> str:
