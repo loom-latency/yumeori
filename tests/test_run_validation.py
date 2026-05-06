@@ -10,7 +10,7 @@ from yumeori.cli import app
 from yumeori.events import make_event
 from yumeori.log_summary import summarize_events
 from yumeori.observation_logger import JsonlObservationLogger
-from yumeori.run_validation import validate_summary
+from yumeori.run_validation import get_run_validation_profile, validate_summary
 
 
 def test_validate_summaryはtick数と自発想起を満たすとokになる() -> None:
@@ -407,6 +407,72 @@ def test_validate_runコマンドは最低kind件数を表示する() -> None:
     assert result.exit_code == 1
     assert "min_kind_counts_ok=false" in result.stdout
     assert "min_kind_count=report_event min_count=2 count=1 ok=false" in result.stdout
+
+
+def test_get_run_validation_profileはphase1c条件を返す() -> None:
+    profile = get_run_validation_profile("phase1c-24h")
+
+    assert profile.expected_ticks == 8640
+    assert profile.forbidden_kinds == ("report_error",)
+    assert ("report_event", 9) in profile.min_kind_counts
+
+
+def test_validate_profileコマンドはphase1c条件を表示する() -> None:
+    log_dir = Path("test-output") / f"validate-profile-phase1c-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="recursion",
+            kind="recursion_step",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="structure",
+            kind="structure_observation",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="report",
+            kind="report_event",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-profile",
+            "--profile",
+            "phase1c-24h",
+            "--log-dir",
+            str(log_dir),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "profile=phase1c-24h" in result.stdout
+    assert "expected_ticks=8640" in result.stdout
+    assert "forbidden_kind=report_error count=0 ok=true" in result.stdout
+    assert "min_kind_count=report_event min_count=9 count=1 ok=false" in result.stdout
 
 
 def test_validate_runコマンドはstderrとexit_codeも検証する() -> None:

@@ -13,7 +13,7 @@ from yumeori.observation_db import DuckDbObservationView
 from yumeori.ollama_preflight import check_ollama_preflight
 from yumeori.recursion_probe import run_recursion_probe
 from yumeori.report_probe import run_report_probe
-from yumeori.run_validation import validate_run
+from yumeori.run_validation import RunValidationResult, validate_profile, validate_run
 from yumeori.runtime import RuntimeResult, YumeoriRuntime
 from yumeori.runtime_factory import (
     DEFAULT_OLLAMA_REPORT_MODEL,
@@ -294,6 +294,58 @@ def validate_run_command(
         raise typer.Exit(code=1)
 
 
+@app.command("validate-profile")
+def validate_profile_command(
+    log_dir: Annotated[
+        Path,
+        typer.Option("--log-dir", help="検証する観察ログ directory。"),
+    ] = Path("observations"),
+    profile: Annotated[
+        str,
+        typer.Option("--profile", help="検証 profile。phase1a-24h / phase1b-24h / phase1c-24h。"),
+    ] = "phase1a-24h",
+    stderr_path: Annotated[
+        Path | None,
+        typer.Option("--stderr-path", help="stderr log file。指定時は空であることを検証する。"),
+    ] = None,
+    allowed_stderr_substring: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--allowed-stderr-substring",
+            help="stderr に出ても許容する文字列。複数指定可。",
+        ),
+    ] = None,
+    exit_code_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--exit-code-path", help="exit code file。存在する場合は 0 であることを検証する。"
+        ),
+    ] = None,
+    require_exit_code: Annotated[
+        bool,
+        typer.Option(
+            "--require-exit-code/--allow-missing-exit-code",
+            help="exit code file の存在を要求する。",
+        ),
+    ] = False,
+) -> None:
+    try:
+        result = validate_profile(
+            log_dir=log_dir,
+            profile_name=profile,
+            stderr_path=stderr_path,
+            allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
+            exit_code_path=exit_code_path,
+            require_exit_code=require_exit_code,
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(f"profile={profile}")
+    _echo_run_validation_result(result)
+    if not result.ok:
+        raise typer.Exit(code=1)
+
+
 @app.command("db-summary")
 def db_summary(
     log_dir: Annotated[
@@ -523,6 +575,48 @@ def _parse_kind_count_requirement(value: str) -> tuple[str, int]:
         msg = "min-kind-count count must be positive"
         raise typer.BadParameter(msg)
     return kind, min_count
+
+
+def _echo_run_validation_result(result: RunValidationResult) -> None:
+    typer.echo(f"ok={_format_bool(result.ok)}")
+    typer.echo(f"ticks={result.summary.tick_events}")
+    typer.echo(f"expected_ticks={result.expected_ticks}")
+    typer.echo(f"ticks_ok={_format_bool(result.ticks_ok)}")
+    typer.echo(f"spontaneous_recall={result.summary.spontaneous_recall_events}")
+    typer.echo(f"spontaneous_recall_ok={_format_bool(result.spontaneous_recall_ok)}")
+    typer.echo(f"required_kinds_ok={_format_bool(result.required_kinds_ok)}")
+    for kind_result in result.required_kinds:
+        typer.echo(
+            f"required_kind={kind_result.kind} "
+            f"count={kind_result.count} "
+            f"ok={_format_bool(kind_result.ok)}"
+        )
+    typer.echo(f"forbidden_kinds_ok={_format_bool(result.forbidden_kinds_ok)}")
+    for kind_result in result.forbidden_kinds:
+        typer.echo(
+            f"forbidden_kind={kind_result.kind} "
+            f"count={kind_result.count} "
+            f"ok={_format_bool(kind_result.ok)}"
+        )
+    typer.echo(f"min_kind_counts_ok={_format_bool(result.min_kind_counts_ok)}")
+    for kind_result in result.min_kind_counts:
+        typer.echo(
+            f"min_kind_count={kind_result.kind} "
+            f"min_count={kind_result.min_count} "
+            f"count={kind_result.count} "
+            f"ok={_format_bool(kind_result.ok)}"
+        )
+    typer.echo(f"stderr_checked={_format_bool(result.stderr_checked)}")
+    typer.echo(f"stderr_exists={_format_bool(result.stderr_exists)}")
+    typer.echo(f"stderr_bytes={result.stderr_bytes}")
+    typer.echo(f"stderr_unexpected_lines={result.stderr_unexpected_lines}")
+    typer.echo(f"stderr_ok={_format_bool(result.stderr_ok)}")
+    typer.echo(f"exit_code_checked={_format_bool(result.exit_code_checked)}")
+    typer.echo(f"exit_code_exists={_format_bool(result.exit_code_exists)}")
+    typer.echo(f"exit_code={_format_optional_int(result.exit_code)}")
+    typer.echo(f"exit_code_ok={_format_bool(result.exit_code_ok)}")
+    typer.echo(f"first_timestamp={_format_timestamp(result.summary.first_timestamp)}")
+    typer.echo(f"last_timestamp={_format_timestamp(result.summary.last_timestamp)}")
 
 
 def _format_timestamp(value: datetime | None) -> str:

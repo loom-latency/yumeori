@@ -29,6 +29,16 @@ class MinKindCountValidation:
 
 
 @dataclass(frozen=True, slots=True)
+class RunValidationProfile:
+    name: str
+    expected_ticks: int
+    require_spontaneous_recall: bool = True
+    required_kinds: tuple[str, ...] = ()
+    forbidden_kinds: tuple[str, ...] = ()
+    min_kind_counts: tuple[tuple[str, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class RunValidationResult:
     summary: LogSummary
     expected_ticks: int
@@ -62,6 +72,61 @@ class RunValidationResult:
             and self.stderr_ok
             and self.exit_code_ok
         )
+
+
+RUN_VALIDATION_PROFILES: dict[str, RunValidationProfile] = {
+    "phase1a-24h": RunValidationProfile(name="phase1a-24h", expected_ticks=8640),
+    "phase1b-24h": RunValidationProfile(
+        name="phase1b-24h",
+        expected_ticks=8640,
+        min_kind_counts=(
+            ("recursion_step", 8640),
+            ("structure_observation", 86),
+        ),
+    ),
+    "phase1c-24h": RunValidationProfile(
+        name="phase1c-24h",
+        expected_ticks=8640,
+        forbidden_kinds=("report_error",),
+        min_kind_counts=(
+            ("recursion_step", 8640),
+            ("structure_observation", 86),
+            ("report_event", 9),
+        ),
+    ),
+}
+
+
+def get_run_validation_profile(name: str) -> RunValidationProfile:
+    try:
+        return RUN_VALIDATION_PROFILES[name]
+    except KeyError as exc:
+        supported = ", ".join(sorted(RUN_VALIDATION_PROFILES))
+        msg = f"profile must be one of: {supported}"
+        raise ValueError(msg) from exc
+
+
+def validate_profile(
+    log_dir: Path | str,
+    profile_name: str,
+    stderr_path: Path | str | None = None,
+    allowed_stderr_substrings: tuple[str, ...] = (),
+    exit_code_path: Path | str | None = None,
+    require_exit_code: bool = False,
+) -> RunValidationResult:
+    profile = get_run_validation_profile(profile_name)
+    return validate_run(
+        log_dir=log_dir,
+        expected_ticks=profile.expected_ticks,
+        require_spontaneous_recall=profile.require_spontaneous_recall,
+        required_kinds=profile.required_kinds,
+        forbidden_kinds=profile.forbidden_kinds,
+        min_kind_counts=profile.min_kind_counts,
+        stderr_path=stderr_path,
+        allowed_stderr_substrings=allowed_stderr_substrings,
+        exit_code_path=exit_code_path,
+        require_exit_code=require_exit_code,
+    )
 
 
 def validate_run(
