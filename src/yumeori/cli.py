@@ -200,6 +200,10 @@ def validate_run_command(
         list[str] | None,
         typer.Option("--require-kind", help="1件以上必要な event kind。複数指定可。"),
     ] = None,
+    forbidden_kind: Annotated[
+        list[str] | None,
+        typer.Option("--forbid-kind", help="出てはいけない event kind。複数指定可。"),
+    ] = None,
     stderr_path: Annotated[
         Path | None,
         typer.Option("--stderr-path", help="stderr log file。指定時は空であることを検証する。"),
@@ -230,6 +234,7 @@ def validate_run_command(
         expected_ticks=expected_ticks,
         require_spontaneous_recall=require_spontaneous_recall,
         required_kinds=tuple(required_kind or ()),
+        forbidden_kinds=tuple(forbidden_kind or ()),
         stderr_path=stderr_path,
         allowed_stderr_substrings=tuple(allowed_stderr_substring or ()),
         exit_code_path=exit_code_path,
@@ -245,6 +250,13 @@ def validate_run_command(
     for kind_result in result.required_kinds:
         typer.echo(
             f"required_kind={kind_result.kind} "
+            f"count={kind_result.count} "
+            f"ok={_format_bool(kind_result.ok)}"
+        )
+    typer.echo(f"forbidden_kinds_ok={_format_bool(result.forbidden_kinds_ok)}")
+    for kind_result in result.forbidden_kinds:
+        typer.echo(
+            f"forbidden_kind={kind_result.kind} "
             f"count={kind_result.count} "
             f"ok={_format_bool(kind_result.ok)}"
         )

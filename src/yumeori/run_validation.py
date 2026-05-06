@@ -14,6 +14,13 @@ class RequiredKindValidation:
 
 
 @dataclass(frozen=True, slots=True)
+class ForbiddenKindValidation:
+    kind: str
+    count: int
+    ok: bool
+
+
+@dataclass(frozen=True, slots=True)
 class RunValidationResult:
     summary: LogSummary
     expected_ticks: int
@@ -22,6 +29,8 @@ class RunValidationResult:
     spontaneous_recall_ok: bool
     required_kinds: tuple[RequiredKindValidation, ...] = ()
     required_kinds_ok: bool = True
+    forbidden_kinds: tuple[ForbiddenKindValidation, ...] = ()
+    forbidden_kinds_ok: bool = True
     stderr_checked: bool = False
     stderr_exists: bool = False
     stderr_bytes: int = 0
@@ -38,6 +47,7 @@ class RunValidationResult:
             self.ticks_ok
             and self.spontaneous_recall_ok
             and self.required_kinds_ok
+            and self.forbidden_kinds_ok
             and self.stderr_ok
             and self.exit_code_ok
         )
@@ -48,6 +58,7 @@ def validate_run(
     expected_ticks: int,
     require_spontaneous_recall: bool = True,
     required_kinds: tuple[str, ...] = (),
+    forbidden_kinds: tuple[str, ...] = (),
     stderr_path: Path | str | None = None,
     allowed_stderr_substrings: tuple[str, ...] = (),
     exit_code_path: Path | str | None = None,
@@ -59,6 +70,7 @@ def validate_run(
         expected_ticks=expected_ticks,
         require_spontaneous_recall=require_spontaneous_recall,
         required_kinds=required_kinds,
+        forbidden_kinds=forbidden_kinds,
         stderr_path=stderr_path,
         allowed_stderr_substrings=allowed_stderr_substrings,
         exit_code_path=exit_code_path,
@@ -72,6 +84,7 @@ def validate_summary(
     expected_ticks: int,
     require_spontaneous_recall: bool = True,
     required_kinds: tuple[str, ...] = (),
+    forbidden_kinds: tuple[str, ...] = (),
     stderr_path: Path | str | None = None,
     allowed_stderr_substrings: tuple[str, ...] = (),
     exit_code_path: Path | str | None = None,
@@ -81,6 +94,7 @@ def validate_summary(
         summary.spontaneous_recall_events > 0 if require_spontaneous_recall else True
     )
     kind_results = _validate_required_kinds(summary, required_kinds)
+    forbidden_kind_results = _validate_forbidden_kinds(summary, forbidden_kinds)
     stderr_result = _validate_stderr(stderr_path, allowed_stderr_substrings)
     exit_code_result = _validate_exit_code(exit_code_path, require_exit_code)
     return RunValidationResult(
@@ -91,6 +105,8 @@ def validate_summary(
         spontaneous_recall_ok=spontaneous_recall_ok,
         required_kinds=kind_results,
         required_kinds_ok=all(result.ok for result in kind_results),
+        forbidden_kinds=forbidden_kind_results,
+        forbidden_kinds_ok=all(result.ok for result in forbidden_kind_results),
         stderr_checked=stderr_result.checked,
         stderr_exists=stderr_result.exists,
         stderr_bytes=stderr_result.byte_count,
@@ -128,6 +144,17 @@ def _validate_required_kinds(
     for kind in required_kinds:
         count = summary.kind_counts.get(kind, 0)
         results.append(RequiredKindValidation(kind=kind, count=count, ok=count > 0))
+    return tuple(results)
+
+
+def _validate_forbidden_kinds(
+    summary: LogSummary,
+    forbidden_kinds: tuple[str, ...],
+) -> tuple[ForbiddenKindValidation, ...]:
+    results: list[ForbiddenKindValidation] = []
+    for kind in forbidden_kinds:
+        count = summary.kind_counts.get(kind, 0)
+        results.append(ForbiddenKindValidation(kind=kind, count=count, ok=count == 0))
     return tuple(results)
 
 
