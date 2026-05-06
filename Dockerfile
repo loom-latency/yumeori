@@ -5,6 +5,7 @@ FROM python:3.14-slim
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV UV_LINK_MODE=copy
+ARG YUMEORI_SYNC_EXTRAS="--extra dev"
 
 WORKDIR /app
 
@@ -18,7 +19,7 @@ COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 COPY tests ./tests
 
-RUN uv sync --frozen --extra dev
+RUN uv sync --frozen $YUMEORI_SYNC_EXTRAS
 RUN ln -s .venv .venv-verify
 
 CMD ["uv", "run", "yumeori", "--help"]
