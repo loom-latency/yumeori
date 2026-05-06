@@ -42,7 +42,11 @@ class OllamaReportConfig:
 
 class OllamaModuleClient:
     def __init__(self) -> None:
-        module = importlib.import_module("ollama")
+        try:
+            module = importlib.import_module("ollama")
+        except ModuleNotFoundError as exc:
+            msg = "ollama package is required; install yumeori with the llm extra"
+            raise RuntimeError(msg) from exc
         candidate = vars(module).get("chat")
         if not callable(candidate):
             msg = "ollama.chat is not callable"

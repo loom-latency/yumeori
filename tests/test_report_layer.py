@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import importlib
 from datetime import UTC, datetime
+from types import ModuleType
 
 import pytest
 
 from yumeori.models import JsonValue
-from yumeori.report_layer import NullReportLayer, OllamaReportConfig, OllamaReportLayer
+from yumeori.report_layer import (
+    NullReportLayer,
+    OllamaModuleClient,
+    OllamaReportConfig,
+    OllamaReportLayer,
+)
 
 
 class FakeOllamaClient:
@@ -83,3 +90,46 @@ def test_OllamaReportLayerはmessage_contentが無いresponseを拒否する() -
 
     with pytest.raises(RuntimeError):
         layer.report(state={})
+
+
+def test_OllamaModuleClientはollama_chatを呼び出せる(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = ModuleType("ollama")
+    calls: list[str] = []
+
+    def fake_chat(
+        *,
+        model: str,
+        messages: list[dict[str, str]],
+        options: dict[str, JsonValue],
+    ) -> object:
+        calls.append(model)
+        return {"message": {"content": messages[0]["content"]}}
+
+    module.__dict__["chat"] = fake_chat
+
+    def fake_import_module(name: str) -> ModuleType:
+        return module
+
+    monkeypatch.setattr(importlib, "import_module", fake_import_module)
+    client = OllamaModuleClient()
+
+    response = client.chat(
+        model="local-test",
+        messages=[{"role": "user", "content": "hello"}],
+        options={"temperature": 0.0},
+    )
+
+    assert response == {"message": {"content": "hello"}}
+    assert calls == ["local-test"]
+
+
+def test_OllamaModuleClientはollama未導入なら説明付きで拒否する(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_import_module(name: str) -> ModuleType:
+        raise ModuleNotFoundError(name)
+
+    monkeypatch.setattr(importlib, "import_module", fake_import_module)
+
+    with pytest.raises(RuntimeError, match="llm extra"):
+        OllamaModuleClient()
