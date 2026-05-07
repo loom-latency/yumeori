@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -618,13 +618,26 @@ def llm_preflight(
 
 
 def _run_real_time(runtime: YumeoriRuntime, ticks: int, tick_seconds: float) -> RuntimeResult:
-    latest = runtime.run_once(datetime.now(UTC))
+    start_wall_time = datetime.now(UTC)
+    start_monotonic = time.monotonic()
+    latest = runtime.run_once(start_wall_time)
     events = list(latest.events)
-    for _tick_index in range(1, ticks):
-        time.sleep(tick_seconds)
-        latest = runtime.run_once(datetime.now(UTC))
+    for tick_index in range(1, ticks):
+        target_monotonic = start_monotonic + tick_seconds * tick_index
+        _sleep_until_monotonic(target_monotonic)
+        elapsed_seconds = time.monotonic() - start_monotonic
+        now = start_wall_time + timedelta(seconds=elapsed_seconds)
+        latest = runtime.run_once(now)
         events.extend(latest.events)
     return RuntimeResult(events=events, review_state=latest.review_state)
+
+
+def _sleep_until_monotonic(target_monotonic: float) -> None:
+    while True:
+        remaining_seconds = target_monotonic - time.monotonic()
+        if remaining_seconds <= 0:
+            return
+        time.sleep(remaining_seconds)
 
 
 def _parse_timestamp(value: str | None) -> datetime:

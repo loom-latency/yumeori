@@ -4,6 +4,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
 
 import pytest
@@ -78,6 +79,57 @@ def test_run_real_timeは累計event数を表示する() -> None:
     assert result.exit_code == 0
     assert "3 ticks completed" in result.stdout
     assert "3 events logged" in result.stdout
+
+
+def test_run_real_timeは単調時計の経過をtimestampに使う(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monotonic_now = 100.0
+    sleep_calls: list[float] = []
+
+    def fake_monotonic() -> float:
+        return monotonic_now
+
+    def fake_sleep(seconds: float) -> None:
+        nonlocal monotonic_now
+        sleep_calls.append(seconds)
+        monotonic_now += seconds
+
+    class RecordingRuntime:
+        def __init__(self) -> None:
+            self.timestamps: list[datetime] = []
+
+        def run_once(self, now: datetime) -> cli.RuntimeResult:
+            self.timestamps.append(now)
+            return cli.RuntimeResult(events=[], review_state="active")
+
+    monkeypatch.setattr(cli.time, "monotonic", fake_monotonic)
+    monkeypatch.setattr(cli.time, "sleep", fake_sleep)
+    runtime = RecordingRuntime()
+    runner = CliRunner()
+
+    def fake_build_runtime(_config: cli.RuntimeFactoryConfig) -> cli.YumeoriRuntime:
+        return cast(cli.YumeoriRuntime, runtime)
+
+    monkeypatch.setattr(cli, "build_runtime", fake_build_runtime)
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--ticks",
+            "3",
+            "--tick-seconds",
+            "5",
+            "--real-time",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "review_state=active" in result.stdout
+    assert sleep_calls == [5.0, 5.0]
+    assert len(runtime.timestamps) == 3
+    assert (runtime.timestamps[1] - runtime.timestamps[0]).total_seconds() == 5.0
+    assert (runtime.timestamps[2] - runtime.timestamps[0]).total_seconds() == 10.0
 
 
 def test_python_m_yumeoriでCLIを起動できる() -> None:
