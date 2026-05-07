@@ -413,6 +413,49 @@ def test_validate_runコマンドはstdout文字列を検証する() -> None:
     assert "stdout_ok=true" in result.stdout
 
 
+def test_validate_runコマンドはutf16のstdout文字列を検証する() -> None:
+    log_dir = Path("test-output") / f"validate-run-stdout-utf16-{uuid4().hex}"
+    logger = JsonlObservationLogger(log_dir)
+    logger.append(
+        make_event(
+            source="substrate",
+            kind="tick",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    logger.append(
+        make_event(
+            source="memory",
+            kind="spontaneous_recall",
+            timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    )
+    (log_dir / "stdout.log").write_text(
+        "1 ticks completed\nreview_state=active\n",
+        encoding="utf-16",
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app,
+        [
+            "validate-run",
+            "--log-dir",
+            str(log_dir),
+            "--expected-ticks",
+            "1",
+            "--require-stdout-substring",
+            "1 ticks completed",
+            "--require-stdout-substring",
+            "review_state=active",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "stdout_checked=true" in result.stdout
+    assert "stdout_ok=true" in result.stdout
+
+
 def test_validate_runコマンドはstdout文字列欠落で失敗する() -> None:
     log_dir = Path("test-output") / f"validate-run-stdout-missing-{uuid4().hex}"
     logger = JsonlObservationLogger(log_dir)

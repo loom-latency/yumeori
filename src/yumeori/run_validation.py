@@ -5,6 +5,8 @@ from pathlib import Path
 
 from yumeori.log_summary import LogSummary, summarize_log
 
+TEXT_ARTIFACT_ENCODINGS = ("utf-8", "utf-8-sig", "utf-16")
+
 
 @dataclass(frozen=True, slots=True)
 class RequiredKindValidation:
@@ -547,7 +549,7 @@ def _validate_stdout(
             missing_substrings=required_substrings,
         )
 
-    text = path.read_text(encoding="utf-8")
+    text = _read_text_artifact(path)
     missing_substrings = tuple(required for required in required_substrings if required not in text)
     return StdoutValidation(
         checked=True,
@@ -602,7 +604,7 @@ def _validate_preflight(
 
 def _read_key_value_file(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in _read_text_artifact(path).splitlines():
         key, separator, value = line.partition("=")
         if separator:
             values[key.strip()] = value.strip()
@@ -681,7 +683,7 @@ def _count_unexpected_stderr_lines(
     if not allowed_substrings:
         return 1 if path.stat().st_size > 0 else 0
     unexpected = 0
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in _read_text_artifact(path).splitlines():
         stripped = line.strip()
         if stripped and not any(allowed in stripped for allowed in allowed_substrings):
             unexpected += 1
@@ -712,8 +714,18 @@ def _validate_exit_code(
 
 
 def _read_exit_code(path: Path) -> int | None:
-    raw = path.read_text(encoding="utf-8").strip()
+    raw = _read_text_artifact(path).strip()
     try:
         return int(raw)
     except ValueError:
         return None
+
+
+def _read_text_artifact(path: Path) -> str:
+    raw = path.read_bytes()
+    for encoding in TEXT_ARTIFACT_ENCODINGS:
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
